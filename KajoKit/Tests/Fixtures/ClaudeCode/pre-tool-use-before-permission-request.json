@@ -1,0 +1,17 @@
+{
+  "session_id": "be9bacb3-d0f2-4ef0-b98f-974a685ae951",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-Personal-kajo/be9bacb3-d0f2-4ef0-b98f-974a685ae951.jsonl",
+  "cwd": "/Users/dev/Personal/kajo",
+  "prompt_id": "70b30253-7d56-44f2-a240-87270febe464",
+  "permission_mode": "default",
+  "effort": {
+    "level": "xhigh"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "/Users/dev/Personal/kajo/hook-capture-scratch.txt",
+    "content": "Temporary file for capturing a PermissionRequest hook payload. Safe to delete.\n"
+  },
+  "tool_use_id": "toolu_015RE2GyqpHgqmsqFm3QxjqQ"
+}

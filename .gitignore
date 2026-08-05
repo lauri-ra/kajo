@@ -15,3 +15,4 @@ xcuserdata/
 
 /docs
 CLAUDE.md
+.claude/settings.local.json

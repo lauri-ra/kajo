@@ -1,0 +1,16 @@
+{
+  "session_id": "dfc350fb-874b-48be-8605-32026d737eaf",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-Personal-kajo/dfc350fb-874b-48be-8605-32026d737eaf.jsonl",
+  "cwd": "/Users/dev/Personal/kajo",
+  "prompt_id": "2b53f0ac-af23-4201-87f1-d8550939bcad",
+  "permission_mode": "default",
+  "agent_id": "a9f1c2a6cf1ed86ef",
+  "agent_type": "Explore",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "find /Users/dev/Personal/kajo/KajoKit -name \"*.swift\" | wc -l",
+    "description": "Count Swift files in KajoKit directory"
+  },
+  "tool_use_id": "toolu_01MoP9JTn3y7LC55XxUqf6gJ"
+}

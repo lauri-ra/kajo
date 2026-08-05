@@ -1,0 +1,24 @@
+{
+  "session_id": "610791b5-b68b-43ed-834a-fb65cb8a9d00",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-Personal-kajo/610791b5-b68b-43ed-834a-fb65cb8a9d00.jsonl",
+  "cwd": "/Users/dev/Personal/kajo",
+  "prompt_id": "a2914940-b12e-485f-a62e-2e14217e797e",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "/Users/dev/Personal/kajo/.gitignore"
+  },
+  "tool_response": {
+    "type": "text",
+    "file": {
+      "filePath": "/Users/dev/Personal/kajo/.gitignore",
+      "content": "# SwiftPM\n.build/\n.swiftpm/\nPackage.resolved\n\n# Xcode\nDerivedData/\n*.xcuserstate\nxcuserdata/\n*.xcscmblueprint\n*.xccheckout\n\n# macOS\n.DS_Store\n\n/docs\nCLAUDE.md\n.claude/settings.local.json\n",
+      "numLines": 19,
+      "startLine": 1,
+      "totalLines": 19
+    }
+  },
+  "tool_use_id": "toolu_01KH8qv61GhqRwjZqHRNYG1L",
+  "duration_ms": 3
+}

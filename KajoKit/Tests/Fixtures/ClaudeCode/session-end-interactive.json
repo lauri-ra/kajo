@@ -1,0 +1,8 @@
+{
+  "session_id": "be9bacb3-d0f2-4ef0-b98f-974a685ae951",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-Personal-kajo/be9bacb3-d0f2-4ef0-b98f-974a685ae951.jsonl",
+  "cwd": "/Users/dev/Personal/kajo",
+  "prompt_id": "d0bc45a8-af32-4d60-8f08-61739446bd5f",
+  "hook_event_name": "SessionEnd",
+  "reason": "prompt_input_exit"
+}

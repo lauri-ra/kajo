@@ -1,0 +1,13 @@
+{
+  "session_id": "610791b5-b68b-43ed-834a-fb65cb8a9d00",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-Personal-kajo/610791b5-b68b-43ed-834a-fb65cb8a9d00.jsonl",
+  "cwd": "/Users/dev/Personal/kajo",
+  "prompt_id": "a2914940-b12e-485f-a62e-2e14217e797e",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "/Users/dev/Personal/kajo/.gitignore"
+  },
+  "tool_use_id": "toolu_01KH8qv61GhqRwjZqHRNYG1L"
+}

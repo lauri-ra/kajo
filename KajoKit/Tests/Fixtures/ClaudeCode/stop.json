@@ -1,0 +1,12 @@
+{
+  "session_id": "610791b5-b68b-43ed-834a-fb65cb8a9d00",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-Personal-kajo/610791b5-b68b-43ed-834a-fb65cb8a9d00.jsonl",
+  "cwd": "/Users/dev/Personal/kajo",
+  "prompt_id": "a2914940-b12e-485f-a62e-2e14217e797e",
+  "permission_mode": "default",
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "The .gitignore is currently tracking:\n- SwiftPM artifacts (.build/, .swiftpm/, Package.resolved)\n- Xcode build state (DerivedData/, xcuserstate, xcuserdata, etc.)\n- macOS artifacts (.DS_Store)\n- Project-specific entries (docs/, CLAUDE.md, .claude/settings.local.json)\n\nThe echo command outputs `kajo-capture-probe`. What would you like me to do next?",
+  "background_tasks": [],
+  "session_crons": []
+}

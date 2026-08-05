@@ -1,0 +1,9 @@
+{
+  "session_id": "be9bacb3-d0f2-4ef0-b98f-974a685ae951",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-Personal-kajo/be9bacb3-d0f2-4ef0-b98f-974a685ae951.jsonl",
+  "cwd": "/Users/dev/Personal/kajo",
+  "prompt_id": "70b30253-7d56-44f2-a240-87270febe464",
+  "hook_event_name": "Notification",
+  "message": "Claude needs your permission",
+  "notification_type": "permission_prompt"
+}

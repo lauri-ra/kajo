@@ -1,18 +1,19 @@
 import Foundation
 
 // The event type below is PROVISIONAL and lives here rather than in Domain on
-// purpose. No real hook payload has been captured yet, so every field is a guess
-// about what providers actually send. Keeping it in one file with its only
-// consumer means replacing it with the real shape is a small diff.
+// purpose. Real Claude Code payloads have now been captured but not yet folded
+// in, so some fields are still guesses — `occurredAt` most of all, since no
+// provider sends a timestamp. Keeping it in one file with its only consumer
+// means replacing it with the real shape is a small diff.
 
 /// Something a provider reported.
 public struct AgentEvent: Sendable, Equatable {
     public let sessionID: AgentSessionID
     public let kind: AgentEventKind
 
-    /// When the provider says it happened, as opposed to when it reached us.
-    /// Both are kept because a skewed provider clock must not silently reorder
-    /// the queue.
+    /// When the event happened, as opposed to when it reached the reducer.
+    /// Claude Code sends no timestamp, so for it this is the hook's own receipt
+    /// time and the two differ only by queueing delay inside Kajo.
     public let occurredAt: Date
 
     /// Identifies one request-and-response turn. Load-bearing: it is what makes
