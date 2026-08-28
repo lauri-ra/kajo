@@ -362,3 +362,75 @@ struct EventToIslandTests {
         #expect(collapsed == .active(count: 1))
     }
 }
+
+// MARK: - How long a request lives
+
+@Suite("EventReducer request lifetime")
+struct EventReducerLifetimeTests {
+    /// The case with no resolution event at all. Refusing an approval is an
+    /// interrupt, so the provider goes quiet and the only thing that can clear
+    /// the row is the clock.
+    @Test func anUnansweredApprovalExpiresOnItsOwn() {
+        let raised = at(-60)
+        let state = EventReducer.apply(
+            makeEvent(.attentionRequested, at: raised, toolCallID: "tc-1", attention: approval),
+            to: AgentState(),
+            now: noon
+        )
+
+        #expect(state.items.first?.expiresAt == raised.addingTimeInterval(EventReducer.requestLifetime))
+    }
+
+    /// Waiting starts when the agent blocked, not when Kajo heard about it, so a
+    /// slow hook does not extend the wait.
+    @Test func theLifetimeRunsFromTheEventNotFromReceipt() {
+        let state = EventReducer.apply(
+            makeEvent(.attentionRequested, at: at(-300), attention: approval),
+            to: AgentState(),
+            now: noon
+        )
+
+        #expect(state.items.first?.expiresAt == at(300))
+    }
+
+    /// A finished turn is worth seeing whenever it is looked at, so it is not on
+    /// a timer.
+    @Test func aCompletionNeverExpiresOnItsOwn() {
+        let state = EventReducer.apply(makeEvent(.turnCompleted), to: AgentState(), now: noon)
+
+        #expect(state.items.first?.expiresAt == nil)
+    }
+
+    /// A provider that knows when its own prompt times out beats the guess.
+    @Test func aProviderSuppliedDeadlineWins() {
+        let supplied = AttentionPayload(kind: .approval, title: "Run it?", expiresAt: at(30))
+        let state = EventReducer.apply(
+            makeEvent(.attentionRequested, attention: supplied),
+            to: AgentState(),
+            now: noon
+        )
+
+        #expect(state.items.first?.expiresAt == at(30))
+    }
+
+    /// The reason the lifetime exists: a declined approval leaves the island
+    /// without anyone doing anything.
+    @Test func aDeclinedApprovalLeavesTheIslandWithoutAResolution() {
+        let stream = [
+            makeEvent(.sessionStarted, at: at(-300)),
+            makeEvent(.turnStarted, at: at(-280)),
+            makeEvent(.attentionRequested, at: at(-60), toolCallID: "tc-1", attention: approval),
+        ]
+        let state = EventReducer.reduce(stream, now: noon)
+
+        let whileWaiting = PriorityResolver.collapsed(items: state.items, sessions: state.sessions, now: noon)
+        let afterwards = PriorityResolver.collapsed(
+            items: state.items,
+            sessions: state.sessions,
+            now: at(-60).addingTimeInterval(EventReducer.requestLifetime + 1)
+        )
+
+        #expect(whileWaiting == .attention(headline: "Claude · sess-1 needs approval", overflow: 0, confidence: .providerConfirmed))
+        #expect(afterwards == .active(count: 1))
+    }
+}

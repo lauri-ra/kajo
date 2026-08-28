@@ -107,6 +107,10 @@ public struct AttentionPayload: Sendable, Equatable {
 /// it is testable with an array literal rather than a socket and a live agent.
 public enum EventReducer {
 
+    /// How long an unanswered approval or question stays in the queue. A guess,
+    /// to be revised once Kajo has watched real sessions.
+    public static let requestLifetime: TimeInterval = 10 * 60
+
     /// Applies one event. This is the entry point the app uses, since events
     /// arrive one at a time.
     ///
@@ -154,7 +158,12 @@ public enum EventReducer {
             // a question, so the weaker claim is made rather than dropping a
             // blocked agent entirely.
             state = raise(
-                normalized(event.attention, kind: event.attention?.kind ?? .input, fallbackTitle: "Waiting for you"),
+                normalized(
+                    event.attention,
+                    kind: event.attention?.kind ?? .input,
+                    fallbackTitle: "Waiting for you",
+                    occurredAt: event.occurredAt
+                ),
                 for: event,
                 in: state
             )
@@ -166,7 +175,12 @@ public enum EventReducer {
             session.phase = .idle
             session.currentActivity = nil
             state = raise(
-                normalized(event.attention, kind: .readyForReview, fallbackTitle: "Finished"),
+                normalized(
+                    event.attention,
+                    kind: .readyForReview,
+                    fallbackTitle: "Finished",
+                    occurredAt: event.occurredAt
+                ),
                 for: event,
                 in: state
             )
@@ -175,7 +189,12 @@ public enum EventReducer {
             session.phase = .idle
             session.currentActivity = nil
             state = raise(
-                normalized(event.attention, kind: .problem, fallbackTitle: "Turn failed"),
+                normalized(
+                    event.attention,
+                    kind: .problem,
+                    fallbackTitle: "Turn failed",
+                    occurredAt: event.occurredAt
+                ),
                 for: event,
                 in: state
             )
@@ -325,7 +344,8 @@ public enum EventReducer {
     private static func normalized(
         _ supplied: AttentionPayload?,
         kind: AttentionKind,
-        fallbackTitle: String
+        fallbackTitle: String,
+        occurredAt: Date
     ) -> AttentionPayload {
         AttentionPayload(
             kind: kind,
@@ -333,7 +353,17 @@ public enum EventReducer {
             summary: supplied?.summary,
             action: supplied?.action,
             confidence: supplied?.confidence ?? .providerConfirmed,
-            expiresAt: supplied?.expiresAt
+            expiresAt: supplied?.expiresAt ?? defaultExpiry(for: kind, from: occurredAt)
         )
+    }
+
+    /// Only a request gets a lifetime. Refusing an approval is an interrupt, so
+    /// the provider sends nothing afterwards and nothing else would ever clear
+    /// the item; a completion needs no answer, so it cannot go unanswered.
+    private static func defaultExpiry(for kind: AttentionKind, from occurredAt: Date) -> Date? {
+        switch kind {
+        case .approval, .input: occurredAt.addingTimeInterval(requestLifetime)
+        case .readyForReview, .problem: nil
+        }
     }
 }
