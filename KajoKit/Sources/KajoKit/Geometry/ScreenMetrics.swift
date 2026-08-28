@@ -78,3 +78,30 @@ extension ScreenMetrics {
     /// the island has to draw as a pill below the menu bar instead.
     public var hasNotch: Bool { notchFrame != nil }
 }
+
+// MARK: - The resting island
+
+extension ScreenMetrics {
+
+    /// How wide the island rests when there is no camera housing to match.
+    public static let housinglessIslandWidth: CGFloat = 180
+
+    /// Where the resting island draws, hanging `height` points from the top.
+    ///
+    /// Never inside the housing itself. That region is a cutout with no display
+    /// behind it, so anything drawn there is invisible — hanging directly beneath
+    /// is both the only way to be seen and what makes the island read as the
+    /// housing growing rather than as something floating separately.
+    ///
+    /// On a screen with no housing it hangs from the bottom of the menu bar
+    /// instead, which is the closest equivalent edge.
+    public func restingIslandFrame(height: CGFloat) -> CGRect {
+        let notch = notchFrame
+
+        let width = notch?.width ?? Self.housinglessIslandWidth
+        let centreX = notch?.midX ?? frame.midX
+        let topEdge = notch?.minY ?? visibleFrame.maxY
+
+        return CGRect(x: centreX - width / 2, y: topEdge - height, width: width, height: height)
+    }
+}

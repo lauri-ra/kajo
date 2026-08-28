@@ -7,8 +7,21 @@ import AppKit
 import KajoKit
 import SwiftUI
 
+/// Exists only so the island has an owner with a launch moment. `MenuBarExtra`
+/// is a scene, and an NSPanel that lives outside the scene graph needs somewhere
+/// to be created that is not a view's body.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let island = IslandController()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        island.start()
+    }
+}
+
 @main
 struct KajoApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
     // LSUIElement is YES, so there is no Dock icon and no app menu — hence no
     // free Cmd+Q, and the menu below has to provide it. MenuBarExtra is the only
     // scene on purpose: an App with no scenes does not compile, and a WindowGroup
