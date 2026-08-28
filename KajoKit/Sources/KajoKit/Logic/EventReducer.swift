@@ -1,10 +1,12 @@
 import Foundation
 
-// The event type below is PROVISIONAL and lives here rather than in Domain on
-// purpose. Real Claude Code payloads have now been captured but not yet folded
-// in, so some fields are still guesses — `occurredAt` most of all, since no
-// provider sends a timestamp. Keeping it in one file with its only consumer
-// means replacing it with the real shape is a small diff.
+// The event type below is Kajo's own shape, not a provider's. Checked against
+// real Claude Code payloads it needed no change: `turnID` is `prompt_id`,
+// `toolCallID` is `tool_use_id`, and every captured event maps onto one
+// `AgentEventKind`. The one thing no provider supplies is `occurredAt`, because
+// no payload carries a timestamp, so it is stamped on receipt. Which payloads
+// become events at all is ingest's decision — a subagent's tool call, and a stop
+// that leaves work running, are filtered out before an event exists.
 
 /// Something a provider reported.
 public struct AgentEvent: Sendable, Equatable {
@@ -21,6 +23,8 @@ public struct AgentEvent: Sendable, Equatable {
     public let turnID: String?
 
     /// Identifies one tool call, so two approvals in a single turn stay apart.
+    /// Claude Code omits it from the approval payload itself, so ingest has to
+    /// recover it from the tool call that immediately preceded the approval.
     public let toolCallID: String?
 
     public let project: ProjectIdentity?
