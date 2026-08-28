@@ -1,0 +1,122 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+import KajoKit
+
+// MARK: - Fixtures
+
+/// The machine this was developed on, measured rather than looked up: a 16"
+/// MacBook Pro at its default scaled resolution. Every number here came off a
+/// live `NSScreen`, so a failure against it means the derivation changed, not
+/// that the hardware did.
+private let sixteenInch = ScreenMetrics(
+    frame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+    visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1084),
+    auxiliaryTopLeftArea: CGRect(x: 0, y: 1085, width: 771, height: 32),
+    auxiliaryTopRightArea: CGRect(x: 956, y: 1085, width: 772, height: 32),
+    safeAreaTop: 32
+)
+
+/// What a screen without a camera housing reports. No external display exists on
+/// the development machine, so this stands in for one and is the only way the
+/// pill fallback gets exercised at all.
+private let externalDisplay = ScreenMetrics(
+    frame: CGRect(x: 1728, y: 0, width: 2560, height: 1440),
+    visibleFrame: CGRect(x: 1728, y: 0, width: 2560, height: 1415)
+)
+
+@Suite("ScreenMetrics notch geometry")
+struct ScreenMetricsNotchTests {
+
+    /// The measured numbers, pinned. Width is the gap between the menu-bar
+    /// strips and height is the safe area, so both derivations are covered.
+    @Test func theNotchMatchesTheMeasuredHardware() {
+        #expect(sixteenInch.notchFrame == CGRect(x: 771, y: 1085, width: 185, height: 32))
+    }
+
+    /// The housing sits half a point left of the screen's midpoint. Anything
+    /// that centred the island would be wrong by that much on every frame.
+    @Test func theNotchIsNotCentred() throws {
+        let notch = try #require(sixteenInch.notchFrame)
+
+        #expect(notch.midX != sixteenInch.frame.midX)
+        #expect(notch.midX == 863.5)
+    }
+
+    /// The status bar is 22 points and the housing is 32. Using the former would
+    /// leave the island floating inside the cutout.
+    @Test func theNotchIsTallerThanTheMenuBar() throws {
+        let notch = try #require(sixteenInch.notchFrame)
+
+        #expect(notch.height == sixteenInch.safeAreaTop)
+        #expect(notch.minY > sixteenInch.visibleFrame.maxY)
+    }
+
+    @Test func aScreenWithAHousingSaysSo() {
+        #expect(sixteenInch.hasNotch)
+    }
+}
+
+@Suite("ScreenMetrics without a notch")
+struct ScreenMetricsFallbackTests {
+
+    /// The case that cannot be tested on this machine for real, and the one the
+    /// pill fallback exists for.
+    @Test func anExternalDisplayHasNoNotch() {
+        #expect(externalDisplay.notchFrame == nil)
+        #expect(!externalDisplay.hasNotch)
+    }
+
+    /// A second display starts wherever the main one ends, and can start at a
+    /// negative coordinate. Deriving from the screen's own edges rather than
+    /// from zero is what keeps that working.
+    @Test func aDisplayLeftOfTheMainOneIsHandled() {
+        let toTheLeft = ScreenMetrics(
+            frame: CGRect(x: -2560, y: -300, width: 2560, height: 1440),
+            visibleFrame: CGRect(x: -2560, y: -300, width: 2560, height: 1415)
+        )
+
+        #expect(!toTheLeft.hasNotch)
+    }
+
+    /// A housing needs both strips to bound it. One alone says where an edge is
+    /// but not where the gap ends.
+    @Test func oneStripAloneIsNotAHousing() {
+        let halfReported = ScreenMetrics(
+            frame: sixteenInch.frame,
+            visibleFrame: sixteenInch.visibleFrame,
+            auxiliaryTopLeftArea: sixteenInch.auxiliaryTopLeftArea,
+            safeAreaTop: 32
+        )
+
+        #expect(halfReported.notchFrame == nil)
+    }
+
+    /// Strips that meet leave nothing to draw into, so this is a screen without
+    /// a housing however the fields are filled in.
+    @Test func stripsThatTouchLeaveNoNotch() {
+        let noGap = ScreenMetrics(
+            frame: sixteenInch.frame,
+            visibleFrame: sixteenInch.visibleFrame,
+            auxiliaryTopLeftArea: CGRect(x: 0, y: 1085, width: 864, height: 32),
+            auxiliaryTopRightArea: CGRect(x: 864, y: 1085, width: 864, height: 32),
+            safeAreaTop: 32
+        )
+
+        #expect(noGap.notchFrame == nil)
+    }
+
+    /// Strips with no safe area behind them describe a menu bar, not a housing.
+    @Test func stripsWithoutASafeAreaAreNotAHousing() {
+        let noInset = ScreenMetrics(
+            frame: sixteenInch.frame,
+            visibleFrame: sixteenInch.visibleFrame,
+            auxiliaryTopLeftArea: sixteenInch.auxiliaryTopLeftArea,
+            auxiliaryTopRightArea: sixteenInch.auxiliaryTopRightArea,
+            safeAreaTop: 0
+        )
+
+        #expect(noInset.notchFrame == nil)
+    }
+}
