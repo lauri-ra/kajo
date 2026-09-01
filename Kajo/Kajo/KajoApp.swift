@@ -7,13 +7,19 @@ import AppKit
 import KajoKit
 import SwiftUI
 
-/// Exists only so the island has an owner with a launch moment. `MenuBarExtra`
-/// is a scene, and an NSPanel that lives outside the scene graph needs somewhere
-/// to be created that is not a view's body.
+/// Holds the objects that outlive any view, and gives them a launch moment.
+///
+/// `MenuBarExtra` is a scene, and neither an NSPanel that lives outside the
+/// SwiftUI scene graph nor a repeating timer can be created in a view's body
+/// without being created again on every redraw.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let island = IslandController()
+
+    let store = AttentionStore()
+    private(set) lazy var simulator = EventSimulator(store: store)
+    private lazy var island = IslandController(store: store)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        store.start()
         island.start()
     }
 }
@@ -25,13 +31,11 @@ struct KajoApp: App {
     // LSUIElement is YES, so there is no Dock icon and no app menu — hence no
     // free Cmd+Q, and the menu below has to provide it. MenuBarExtra is the only
     // scene on purpose: an App with no scenes does not compile, and a WindowGroup
-    // would open a stray window at launch. The attention island is an NSPanel
-    // owned outside the SwiftUI scene graph and arrives in a later task.
+    // would open a stray window at launch. The island itself is an NSPanel owned
+    // by the delegate.
     var body: some Scene {
         MenuBarExtra("Kajo", systemImage: "circle.dotted") {
-            ForEach(AgentProvider.allCases, id: \.self) { provider in
-                Text(provider.displayName)
-            }
+            SimulatorMenu(store: delegate.store, simulator: delegate.simulator)
 
             Divider()
 

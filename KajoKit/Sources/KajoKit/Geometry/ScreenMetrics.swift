@@ -86,22 +86,45 @@ extension ScreenMetrics {
     /// How wide the island rests when there is no camera housing to match.
     public static let housinglessIslandWidth: CGFloat = 180
 
-    /// Where the resting island draws, hanging `height` points from the top.
-    ///
-    /// Never inside the housing itself. That region is a cutout with no display
-    /// behind it, so anything drawn there is invisible — hanging directly beneath
-    /// is both the only way to be seen and what makes the island read as the
-    /// housing growing rather than as something floating separately.
-    ///
-    /// On a screen with no housing it hangs from the bottom of the menu bar
-    /// instead, which is the closest equivalent edge.
-    public func restingIslandFrame(height: CGFloat) -> CGRect {
-        let notch = notchFrame
+    /// Where the resting island draws, reaching `drop` points below the housing.
+    public func restingIslandFrame(drop: CGFloat) -> CGRect {
+        islandFrame(width: notchFrame?.width ?? Self.housinglessIslandWidth, drop: drop)
+    }
 
-        let width = notch?.width ?? Self.housinglessIslandWidth
-        let centreX = notch?.midX ?? frame.midX
-        let topEdge = notch?.minY ?? visibleFrame.maxY
+    /// The island at a chosen width, starting at the screen's very top edge and
+    /// reaching `drop` points below the camera housing.
+    ///
+    /// The rect deliberately contains the housing's cutout. Nothing drawn inside
+    /// it is visible — it is a hole with no display behind it — but the pixels
+    /// either side of it are, and they are where the menu bar draws. So an island
+    /// that starts at the top edge appears to swallow the housing and read as one
+    /// continuous shape, while one that started at the housing's lower edge can
+    /// only ever look like a separate bar floating underneath it.
+    ///
+    /// The cost is deliberate: while the island is wider than the housing it
+    /// covers a strip of menu bar either side, and anything under that strip
+    /// cannot be clicked.
+    ///
+    /// A screen with no housing has nothing to swallow, so there the island hangs
+    /// from the bottom of the menu bar and `drop` is its whole height.
+    ///
+    /// Growing only ever moves the two side edges outwards: the centre comes from
+    /// the housing, so a wider island never appears to slide sideways.
+    public func islandFrame(width: CGFloat, drop: CGFloat) -> CGRect {
+        guard let notch = notchFrame else {
+            return CGRect(
+                x: frame.midX - width / 2,
+                y: visibleFrame.maxY - drop,
+                width: width,
+                height: drop
+            )
+        }
 
-        return CGRect(x: centreX - width / 2, y: topEdge - height, width: width, height: height)
+        return CGRect(
+            x: notch.midX - width / 2,
+            y: notch.minY - drop,
+            width: width,
+            height: notch.height + drop
+        )
     }
 }

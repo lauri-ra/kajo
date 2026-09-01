@@ -124,28 +124,30 @@ struct ScreenMetricsFallbackTests {
 @Suite("ScreenMetrics resting island")
 struct ScreenMetricsRestingIslandTests {
 
-    /// Nothing may be drawn inside the housing, so the island's top edge is the
-    /// housing's bottom edge and it grows downward from there.
-    @Test func theIslandHangsBelowTheHousingRatherThanInsideIt() throws {
+    /// The island starts at the screen's top edge and contains the housing's
+    /// cutout, so the two read as one shape. Only the part below the housing is
+    /// ever visible, which is what `drop` measures.
+    @Test func theIslandStartsAtTheTopEdgeAndSwallowsTheHousing() throws {
         let notch = try #require(sixteenInch.notchFrame)
-        let island = sixteenInch.restingIslandFrame(height: 14)
+        let island = sixteenInch.restingIslandFrame(drop: 14)
 
-        #expect(island.maxY == notch.minY)
-        #expect(island == CGRect(x: 771, y: 1071, width: 185, height: 14))
+        #expect(island.maxY == sixteenInch.frame.maxY)
+        #expect(island.minY == notch.minY - 14)
+        #expect(island == CGRect(x: 771, y: 1071, width: 185, height: 46))
     }
 
     /// Matching the housing's width is what makes the two read as one shape.
     @Test func theIslandIsAsWideAsTheHousing() throws {
         let notch = try #require(sixteenInch.notchFrame)
 
-        #expect(sixteenInch.restingIslandFrame(height: 14).width == notch.width)
+        #expect(sixteenInch.restingIslandFrame(drop: 14).width == notch.width)
     }
 
     /// The housing is half a point off centre, and the island inherits that
     /// rather than correcting it — a corrected island would sit visibly beside
     /// the thing it is pretending to be part of.
     @Test func theIslandInheritsTheHousingsOffCentreness() {
-        let island = sixteenInch.restingIslandFrame(height: 14)
+        let island = sixteenInch.restingIslandFrame(drop: 14)
 
         #expect(island.midX == 863.5)
         #expect(island.midX != sixteenInch.frame.midX)
@@ -154,11 +156,34 @@ struct ScreenMetricsRestingIslandTests {
     /// The fallback. With no housing to hang from, the menu bar's lower edge is
     /// the closest equivalent, and the screen's own centre is the only anchor.
     @Test func withoutAHousingItHangsFromTheMenuBarAndIsCentred() {
-        let island = externalDisplay.restingIslandFrame(height: 14)
+        let island = externalDisplay.restingIslandFrame(drop: 14)
 
         #expect(island.maxY == externalDisplay.visibleFrame.maxY)
         #expect(island.midX == externalDisplay.frame.midX)
         #expect(island.width == ScreenMetrics.housinglessIslandWidth)
+        #expect(island.height == 14)
+    }
+
+    /// The island grows sideways from its own centre. If it did not, the pill
+    /// would appear to jump left or right the moment it had something to say.
+    @Test func aWiderIslandKeepsTheSameCentreAndTopEdge() {
+        let resting = sixteenInch.restingIslandFrame(drop: 14)
+        let wider = sixteenInch.islandFrame(width: 280, drop: 24)
+
+        #expect(wider.midX == resting.midX)
+        #expect(wider.maxY == resting.maxY)
+        #expect(wider.width == 280)
+        #expect(wider.minY < resting.minY)
+    }
+
+    /// The same on a screen with no housing, where the anchor comes from the
+    /// menu bar and the screen's centre instead.
+    @Test func aWiderIslandOnAPlainScreenStaysAnchoredToo() {
+        let resting = externalDisplay.restingIslandFrame(drop: 14)
+        let wider = externalDisplay.islandFrame(width: 280, drop: 24)
+
+        #expect(wider.midX == resting.midX)
+        #expect(wider.maxY == resting.maxY)
     }
 
     /// A display at a negative origin gets its own edges, not the global ones.
@@ -167,7 +192,7 @@ struct ScreenMetricsRestingIslandTests {
             frame: CGRect(x: -2560, y: -300, width: 2560, height: 1440),
             visibleFrame: CGRect(x: -2560, y: -300, width: 2560, height: 1415)
         )
-        let island = toTheLeft.restingIslandFrame(height: 14)
+        let island = toTheLeft.restingIslandFrame(drop: 14)
 
         #expect(island.midX == -1280)
         #expect(island.maxY == 1115)

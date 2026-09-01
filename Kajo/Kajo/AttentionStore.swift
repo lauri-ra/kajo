@@ -1,0 +1,90 @@
+import Foundation
+import KajoKit
+import Observation
+
+/// The one piece of mutable state in the app: what Kajo currently believes about
+/// every agent, and what the island should therefore say.
+///
+/// Everything that decides anything lives in KajoKit as a pure function, so this
+/// type only does the three things a pure function cannot — hold the state
+/// between events, supply the clock, and tell the interface something changed.
+@Observable
+final class AttentionStore {
+
+    /// What the collapsed island shows. Derived, never assigned from outside, so
+    /// the island cannot disagree with the events it was built from.
+    private(set) var collapsed: CollapsedState = .idle
+
+    /// The four sections of the expanded island. Published alongside `collapsed`
+    /// rather than derived on demand, because the card's height depends on how
+    /// many rows there are, and the window has to be re-framed before it is drawn.
+    private(set) var buckets: [AttentionBucket] = []
+
+    private var state = AgentState()
+
+    private var expiryTicker: Task<Void, Never>?
+
+    /// How often the island is re-derived with nothing having happened.
+    ///
+    /// An unanswered request expires ten minutes after it was raised, and no
+    /// event arrives to say so — a declined approval sends nothing at all. So
+    /// without a clock the island would keep showing a request the agent gave up
+    /// on. Five seconds is short enough that nobody notices the delay and long
+    /// enough to leave the CPU alone.
+    private static let tickInterval: Duration = .seconds(5)
+
+    /// Starts the clock. Separate from `init` because a running timer belongs to
+    /// a launched app, not to the act of making the object.
+    func start() {
+        guard expiryTicker == nil else { return }
+
+        // The weak capture is what ends the loop: nothing cancels this task,
+        // because the store lives as long as the app does, and a loop that keeps
+        // ticking after its store has gone would be a leak with no owner to
+        // notice it.
+        expiryTicker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.tickInterval)
+                guard let self else { return }
+                refresh()
+            }
+        }
+    }
+
+    func apply(_ event: AgentEvent) {
+        state = EventReducer.apply(event, to: state, now: .now)
+        refresh()
+    }
+
+    /// Forgets everything. Only the simulator uses this; real sessions end by
+    /// sending an event.
+    func reset() {
+        state = AgentState()
+        refresh()
+    }
+
+    /// Recomputes the island from the state and the current time.
+    ///
+    /// The equality check is load-bearing rather than an optimisation: observation
+    /// fires on assignment without comparing, so writing the same value every five
+    /// seconds would restart animations and re-frame the panel forever.
+    private func refresh() {
+        // One clock for both, so the collapsed island and the expanded list can
+        // never disagree about whether something has just expired.
+        let now = Date.now
+
+        let nextCollapsed = PriorityResolver.collapsed(
+            items: state.items,
+            sessions: state.sessions,
+            now: now
+        )
+        if nextCollapsed != collapsed { collapsed = nextCollapsed }
+
+        let nextBuckets = PriorityResolver.buckets(
+            items: state.items,
+            sessions: state.sessions,
+            now: now
+        )
+        if nextBuckets != buckets { buckets = nextBuckets }
+    }
+}
