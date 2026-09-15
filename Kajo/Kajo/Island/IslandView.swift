@@ -1,62 +1,79 @@
 import KajoKit
 import SwiftUI
 
-/// The island's whole surface: one black shape with whichever presentation the
-/// island is currently in drawn into the part of it that has pixels.
+/// The island, drawn inside a stage that is bigger than it and never moves.
 ///
-/// The frame it is given starts at the screen's top edge and contains the camera
-/// housing's cutout, so everything readable sits in the bottom `visibleDrop`
-/// points — the rest is a hole with no display behind it, and anything drawn
-/// there is never seen.
+/// Holding the hosting view's frame still is what lets the island animate: a
+/// frame animated by AppKit scales its content instead of laying it out again.
+/// The controller still decides the size and hands it down — nothing here is
+/// measured and reported back.
 struct IslandView: View {
 
     let state: CollapsedState
     let buckets: [AttentionBucket]
     let isExpanded: Bool
 
-    /// How far the island reaches below the housing, and therefore the only band
-    /// of it anyone can read.
-    let visibleDrop: CGFloat
+    /// The body's width, not counting the shoulders.
+    let bodyWidth: CGFloat
+
+    /// How far it reaches below the housing — the only part anyone sees.
+    let drop: CGFloat
+
+    /// The housing band at the top, which has no pixels behind it.
+    let topInset: CGFloat
 
     var body: some View {
-        // Square on top so the shape meets the screen's own top edge flush. A
-        // rounded top corner would open a gap either side and give away that the
-        // island is a separate thing sitting under the hardware.
-        UnevenRoundedRectangle(
-            bottomLeadingRadius: cornerRadius,
-            bottomTrailingRadius: cornerRadius
-        )
-        .fill(Color.black)
-        .overlay(alignment: .bottom) {
-            content.frame(height: visibleDrop)
-        }
+        island
+            .frame(width: bodyWidth + 2 * IslandChrome.shoulder, height: topInset + drop)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .animation(IslandChrome.motion, value: bodyWidth)
+            .animation(IslandChrome.motion, value: drop)
     }
 
-    @ViewBuilder
-    private var content: some View {
-        if isExpanded {
-            ExpandedIsland(buckets: buckets)
-        } else {
+    private var island: some View {
+        let shape = IslandShape(shoulder: IslandChrome.shoulder, topInset: topInset)
+
+        return shape
+            .fill(Color.black)
+            .overlay { presentations }
+            // So content laid out for the final size does not spill out while
+            // the island is still growing.
+            .clipShape(shape)
+            .shadow(color: .black.opacity(0.45), radius: 12, x: 0, y: 5)
+    }
+
+    /// Both presentations, cross-fading. Swapping outright would blank the card
+    /// before the shape had started to shrink.
+    private var presentations: some View {
+        ZStack(alignment: .top) {
             CollapsedPill(state: state)
-        }
-    }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(isExpanded ? 0 : 1)
 
-    private var cornerRadius: CGFloat { isExpanded ? 16 : 8 }
+            ExpandedIsland(buckets: buckets)
+                .opacity(isExpanded ? 1 : 0)
+        }
+        .padding(.top, topInset)
+        .padding(.horizontal, IslandChrome.shoulder)
+        .animation(IslandChrome.fade, value: isExpanded)
+    }
 }
 
 #Preview {
-    VStack(spacing: 12) {
-        IslandView(state: .idle, buckets: [], isExpanded: false, visibleDrop: 14)
-            .frame(width: 185, height: 46)
-
+    VStack(spacing: 0) {
         IslandView(
-            state: .attention(headline: "auth-api needs approval", overflow: 2, confidence: .providerConfirmed),
+            state: .attention(
+                headline: "auth-api needs approval",
+                overflow: 2,
+                confidence: .providerConfirmed
+            ),
             buckets: [],
             isExpanded: false,
-            visibleDrop: 24
+            bodyWidth: 280,
+            drop: 24,
+            topInset: 32
         )
-        .frame(width: 280, height: 56)
+        .frame(width: 442, height: 120)
     }
-    .padding()
     .background(Color.gray)
 }

@@ -3,17 +3,12 @@ import KajoKit
 import Observation
 import SwiftUI
 
-/// Owns the island's window, keeps its geometry true, and re-draws it when the
-/// store says something changed.
+/// Owns the island's window and keeps its geometry true.
 ///
-/// The panel is built once and re-framed afterwards, because tearing a window
-/// down and putting a new one up loses its place in the window order. Every
-/// number it is framed from changes when the display configuration does, so the
-/// screen-parameters notification is not an optional refinement.
-///
-/// Geometry stays here rather than in SwiftUI on purpose. The frame decides
-/// where clicks are accepted, so if SwiftUI sized itself and reported back, the
-/// hit-testing region would always be one layout pass behind what is on screen.
+/// The panel is built once and re-framed afterwards, because replacing a window
+/// loses its place in the window order. Geometry stays here rather than in
+/// SwiftUI: the frame decides where clicks land, so a size SwiftUI reported back
+/// would always be one layout pass behind.
 final class IslandController {
 
     private let store: AttentionStore
@@ -24,36 +19,34 @@ final class IslandController {
 
     private var hover: HoverMonitor?
 
-    /// Whether the pointer has earned the expanded presentation. Owned here
-    /// rather than in the store: it is a fact about the pointer, not about any
-    /// agent, and nothing outside this class has any business knowing it.
+    /// Whether the pointer has earned the expanded presentation. A fact about
+    /// the pointer, not about any agent, so nothing outside this class sees it.
     private var isExpanded = false
 
-    /// How far the resting island reaches below the housing. The only part of it
-    /// anyone can see: the rest of its frame covers the cutout, which has no
-    /// pixels behind it.
     private static let restingDrop: CGFloat = 14
 
-    /// The island when it has something to say. Two sizes and no more: a width
-    /// that tracked the text would mean measuring strings built from project
-    /// names and re-framing the window whenever one changed, which is both
-    /// jittery and the feedback loop this class exists to avoid.
+    /// The island when it has something to say. Two fixed sizes: a width that
+    /// tracked the text would re-frame the window whenever a project name
+    /// changed.
     private static let speakingDrop: CGFloat = 24
     private static let speakingWidth: CGFloat = 280
 
-    /// How far outside the drawn island still counts as hovering. Hover takes
-    /// nothing away from anyone — unlike the click regions — so a target a few
-    /// points larger than the pixels costs nothing and forgives a shaky hand.
+    /// How far outside the island still counts as hovering. Hover takes nothing
+    /// away from anyone, unlike the click regions, so a generous target is free.
     private static let hoverSlop: CGFloat = 4
 
     init(store: AttentionStore) {
         self.store = store
+
+        // Placeholders; the first layOut replaces them before anything renders.
         island = NSHostingView(
             rootView: IslandView(
                 state: store.collapsed,
                 buckets: store.buckets,
                 isExpanded: false,
-                visibleDrop: Self.restingDrop
+                bodyWidth: ScreenMetrics.housinglessIslandWidth,
+                drop: Self.restingDrop,
+                topInset: 0
             )
         )
 
@@ -95,18 +88,15 @@ final class IslandController {
 
     /// Watches the properties the island draws from.
     ///
-    /// `withObservationTracking` fires once and then forgets, so re-registering
-    /// from inside the change handler is what turns it into an ongoing
-    /// subscription. The hop to a new main-actor turn is also required: the
-    /// handler runs *before* the new value is stored, so reading it here would
-    /// hand back the old one.
+    /// `withObservationTracking` fires once, so re-registering from the handler
+    /// is what makes it ongoing. The hop to a new main-actor turn is needed too:
+    /// the handler runs before the new value is stored.
     private func observeStore() {
         withObservationTracking {
             _ = store.collapsed
 
-            // Read even while collapsed: the expanded card's height comes from
-            // how many rows there are, so a row arriving has to re-frame the
-            // window, not only redraw it.
+            // Read even while collapsed: a new row changes the card's height, so
+            // it has to re-frame the window and not only redraw it.
             _ = store.buckets
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -119,41 +109,47 @@ final class IslandController {
 
     /// Places the panel, or hides it when there is nowhere to put it.
     private func layOut() {
-        // No screens at all is what a shut lid looks like, and there is nowhere
-        // to put a window then.
+        // No screens at all is what a shut lid looks like.
         guard let metrics = ScreenMetrics.forIsland() else {
             panel?.orderOut(nil)
             return
         }
 
         let panel = existingPanel(framedTo: metrics.frame)
+        let target = target(in: metrics)
 
-        let screenRect = islandFrame(in: metrics)
-
-        // The panel's own coordinates start at the screen's corner, which is not
-        // the global origin on any display but the main one — and can be negative.
-        let localRect = screenRect
-            .offsetBy(dx: -metrics.frame.minX, dy: -metrics.frame.minY)
+        let islandRect = metrics.islandFrame(
+            width: target.width + 2 * IslandChrome.shoulder,
+            drop: target.drop
+        )
 
         container.frame = NSRect(origin: .zero, size: metrics.frame.size)
-        island.frame = localRect
+
+        // Assigned directly and never animated, because a hosting view whose own
+        // frame animates scales its content instead of laying it out again.
+        island.frame = inPanel(stageFrame(in: metrics), on: metrics)
         island.rootView = IslandView(
             state: store.collapsed,
             buckets: store.buckets,
             isExpanded: isExpanded,
-            visibleDrop: currentDrop
+            bodyWidth: target.width,
+            drop: target.drop,
+            topInset: metrics.notchFrame?.height ?? 0
         )
 
-        // Set alongside the frame, never separately: this is the only thing
-        // stopping the full-screen panel from swallowing every click on the
-        // display, so a stale rect is a rect that eats clicks over empty space.
-        container.interactiveRects = [localRect]
-
-        // The hover region is in screen coordinates, because that is what the
-        // pointer's own position is reported in.
-        hover?.updateRegion(screenRect.insetBy(dx: -Self.hoverSlop, dy: -Self.hoverSlop))
+        // These jump to the final rect while the island is still travelling. A
+        // pointer moving onto a card that is still growing would otherwise land
+        // outside the region and start the grace timer closing it.
+        container.interactiveRects = [inPanel(islandRect, on: metrics)]
+        hover?.updateRegion(islandRect.insetBy(dx: -Self.hoverSlop, dy: -Self.hoverSlop))
 
         panel.orderFrontRegardless()
+    }
+
+    /// A screen-space rect in the panel's own coordinates, which start at the
+    /// screen's corner and can be negative on a second display.
+    private func inPanel(_ rect: CGRect, on metrics: ScreenMetrics) -> CGRect {
+        rect.offsetBy(dx: -metrics.frame.minX, dy: -metrics.frame.minY)
     }
 
     private var isResting: Bool {
@@ -161,32 +157,37 @@ final class IslandController {
         return false
     }
 
-    /// How far the island reaches below the housing right now — the only part of
-    /// it that is ever visible, and what the content is laid out inside.
-    private var currentDrop: CGFloat {
-        if isExpanded { return ExpandedIslandMetrics.drop(for: store.buckets) }
-        return isResting ? Self.restingDrop : Self.speakingDrop
-    }
-
-    /// Where the island draws for the state it is currently in. Resting is the
-    /// housing's own width; anything it has to say gets the wider size and the
-    /// expanded card wider still, each grown from the same centre so the island
-    /// never appears to slide sideways.
-    private func islandFrame(in metrics: ScreenMetrics) -> CGRect {
-        let resting = metrics.restingIslandFrame(drop: Self.restingDrop)
+    /// How big the island is trying to be. Every size grows from the same
+    /// centre, so it never appears to slide sideways.
+    private func target(in metrics: ScreenMetrics) -> (width: CGFloat, drop: CGFloat) {
+        let restingWidth = metrics.restingIslandFrame(drop: 0).width
 
         if isExpanded {
-            return metrics.islandFrame(
-                width: max(resting.width, ExpandedIslandMetrics.width),
-                drop: currentDrop
+            return (
+                max(restingWidth, ExpandedIslandMetrics.width),
+                ExpandedIslandMetrics.drop(for: store.buckets)
             )
         }
 
-        if isResting { return resting }
+        if isResting { return (restingWidth, Self.restingDrop) }
+
+        return (max(restingWidth, Self.speakingWidth), Self.speakingDrop)
+    }
+
+    /// The area the island is drawn inside. Sized for the expanded card even
+    /// while collapsed, so it changes only when the row count does — never while
+    /// the island is moving, which is the one time a resize would show.
+    private func stageFrame(in metrics: ScreenMetrics) -> CGRect {
+        let widest = max(ExpandedIslandMetrics.width, Self.speakingWidth)
+        let deepest = max(
+            ExpandedIslandMetrics.drop(for: store.buckets),
+            Self.speakingDrop,
+            Self.restingDrop
+        )
 
         return metrics.islandFrame(
-            width: max(resting.width, Self.speakingWidth),
-            drop: currentDrop
+            width: widest + 2 * (IslandChrome.shoulder + IslandChrome.shadowMargin),
+            drop: deepest + IslandChrome.shadowMargin
         )
     }
 
