@@ -56,6 +56,13 @@ final class IslandController {
                 visibleDrop: Self.restingDrop
             )
         )
+
+        // Built here so it exists before the first layOut, which is what tells it
+        // where the island is. One made later is told nothing and goes on testing
+        // the pointer against an empty rect.
+        hover = HoverMonitor { [weak self] isOpen in
+            self?.setExpanded(isOpen)
+        }
     }
 
     func start() {
@@ -70,13 +77,9 @@ final class IslandController {
         observeStore()
         layOut()
 
-        // Started last, so its first sample already has a real region to test
-        // against — a pointer that is sitting on the notch at launch counts.
-        let hover = HoverMonitor { [weak self] isOpen in
-            self?.setExpanded(isOpen)
-        }
-        self.hover = hover
-        hover.start()
+        // After the first layOut, so the opening sample has a real region and a
+        // pointer already sitting on the notch counts as a hover.
+        hover?.start()
     }
 
     private func setExpanded(_ expanded: Bool) {
