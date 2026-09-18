@@ -51,13 +51,17 @@ public struct HoverGate: Sendable, Equatable {
     /// leaving would go unnoticed.
     public var wantsSampling: Bool { phase != .closed }
 
-    public mutating func update(pointerIsInside: Bool, now: Date) {
+    public mutating func open() { phase = .open }
+
+    public mutating func reset() { phase = .closed }
+
+    public mutating func update(pointerIsInside: Bool, now: Date, dwell: TimeInterval = Self.dwell) {
         switch (phase, pointerIsInside) {
         case (.closed, true):
             phase = .opening(since: now)
 
         case (.opening(let since), true):
-            if now.timeIntervalSince(since) >= Self.dwell { phase = .open }
+            if now.timeIntervalSince(since) >= dwell { phase = .open }
 
         case (.opening, false):
             // Left before it earned the open. Nothing happened, and nothing on

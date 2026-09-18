@@ -198,3 +198,37 @@ struct ScreenMetricsRestingIslandTests {
         #expect(island.maxY == 1115)
     }
 }
+
+@Suite("Transient island geometry")
+struct TransientIslandGeometryTests {
+    @Test func externalCapsuleHasSeparateEdgeAndMenuBarAnchors() {
+        let body = externalDisplay.transientBodyFrame(width: 280, height: 36)
+        #expect(body.maxY == externalDisplay.visibleFrame.maxY - 8)
+        #expect(body.midX == externalDisplay.frame.midX)
+        #expect(externalDisplay.recoverySensor.maxY == externalDisplay.frame.maxY)
+        #expect(externalDisplay.recoverySensor.size == CGSize(width: 180, height: 6))
+        let expanded = externalDisplay.transientBodyFrame(width: 380, height: 250)
+        #expect(expanded.maxY == body.maxY)
+        #expect(expanded.midX == body.midX)
+        let corridor = externalDisplay.hoverCorridor(to: expanded)
+        #expect(corridor.minY == expanded.maxY)
+        #expect(corridor.maxY == externalDisplay.recoverySensor.minY)
+    }
+
+    @Test func hiddenMenuBarAndNegativeOriginsUsePhysicalEdge() {
+        let screen = ScreenMetrics(frame: CGRect(x: -2000, y: -500, width: 2000, height: 1200),
+                                   visibleFrame: CGRect(x: -2000, y: -500, width: 2000, height: 1200))
+        let body = screen.transientBodyFrame(width: 280, height: 36)
+        #expect(body.maxY == 692)
+        #expect(body.midX == -1000)
+        #expect(screen.recoverySensor.maxY == 700)
+    }
+
+    @Test func notchedBodyAndRecoveryFollowMeasuredHousing() {
+        let body = sixteenInch.transientBodyFrame(width: 280, height: 24)
+        #expect(body.midX == sixteenInch.notchFrame?.midX)
+        #expect(body.maxY == sixteenInch.frame.maxY)
+        #expect(body.minY == sixteenInch.notchFrame!.minY - 24)
+        #expect(sixteenInch.recoverySensor == sixteenInch.notchFrame)
+    }
+}

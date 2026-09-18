@@ -1,87 +1,99 @@
 import AppKit
 import KajoKit
 
-/// Watches where the pointer is and says when the island should be open.
-///
-/// It deliberately does not use an `NSTrackingArea`. The island's container view
-/// answers `nil` to `hitTest` across almost the whole screen so that clicks fall
-/// through to whatever is underneath, and whether AppKit still delivers tracking
-/// enter and exit events through a view that claims not to be there is not
-/// something to bet a headline gesture on. Sampling the pointer's own position
-/// has no such doubt attached.
-///
-/// Two sources, because neither is sufficient alone. A global monitor sees the
-/// pointer arriving from anywhere else on screen but is blind to events delivered
-/// to Kajo's own window, so it cannot see the pointer leave. A timer sees
-/// everything but should not run while nothing is happening. `HoverGate` says
-/// which of the two is needed at any moment.
-///
-/// Nothing here needs a permission: a global *mouse* monitor is unprivileged,
-/// unlike a keyboard one.
+/// Mouse observation never installs a clickable window over the recovery sensor
+/// or travel corridor. Local monitors return the original event unchanged.
 final class HoverMonitor {
-
-    /// How often the pointer is re-checked while a hover is unfolding. Fine
-    /// enough that the dwell and grace land within a frame or two of their stated
-    /// durations.
-    private static let samplingInterval: Duration = .milliseconds(60)
-
     private var gate = HoverGate()
-    private var monitor: Any?
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
     private var sampler: Task<Void, Never>?
-
-    /// The area that counts as hovering, in screen coordinates.
-    ///
-    /// Free to be larger than the drawn island: hover takes nothing away from
-    /// anyone, unlike the click regions, so a generous target costs nothing.
-    private var region: CGRect = .zero
-
+    private var regions: [CGRect] = []
+    private var body: CGRect?
+    private var dwell = HoverGate.dwell
+    private var waitingForEntry = false
+    private var suppressedUntilLeave = false
+    private var wasOverBody = false
     private let onChange: (Bool) -> Void
+    private let onHover: (Bool) -> Void
+    private let onOutsideClick: () -> Void
 
-    init(onChange: @escaping (Bool) -> Void) {
+    init(onChange: @escaping (Bool) -> Void, onHover: @escaping (Bool) -> Void,
+         onOutsideClick: @escaping () -> Void) {
         self.onChange = onChange
+        self.onHover = onHover
+        self.onOutsideClick = onOutsideClick
     }
 
-    /// Call after the island has a frame, so the first sample can already answer
-    /// correctly for a pointer that happens to be sitting on the notch.
     func start() {
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sample() }
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged,
+                                         .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+            MainActor.assumeIsolated { self?.receive(event) }
         }
-
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            MainActor.assumeIsolated { self?.receive(event) }
+            return event
+        }
         sample()
     }
 
-    func updateRegion(_ rect: CGRect) {
-        // No sampling here on purpose. This is called from the middle of laying
-        // the island out, and a sample can decide to open or close it, which lays
-        // it out again. The timer is already running whenever that decision is
-        // pending.
-        region = rect
+    func updateRegions(_ regions: [CGRect], body: CGRect?, hiddenExternal: Bool) {
+        self.regions = regions
+        self.body = body
+        dwell = hiddenExternal ? 0.4 : HoverGate.dwell
+        if regions.contains(where: { $0.contains(NSEvent.mouseLocation) }) { startSampling() }
+    }
+
+    func openFromMenu() {
+        gate.open()
+        waitingForEntry = true
+        suppressedUntilLeave = false
+        startSampling()
+    }
+
+    func reset() {
+        gate.reset()
+        waitingForEntry = false
+        suppressedUntilLeave = true
+        wasOverBody = false
+    }
+
+    private func receive(_ event: NSEvent) {
+        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
+           body?.contains(NSEvent.mouseLocation) != true {
+            onOutsideClick()
+        }
+        sample()
     }
 
     private func sample() {
+        let point = NSEvent.mouseLocation
+        let inside = regions.contains { $0.contains(point) }
+        let overBody = body?.contains(point) == true
+        if overBody != wasOverBody { wasOverBody = overBody; onHover(overBody) }
+        if suppressedUntilLeave {
+            if !inside { suppressedUntilLeave = false }
+            return
+        }
+        if waitingForEntry {
+            guard overBody else { return }
+            waitingForEntry = false
+        }
         let wasOpen = gate.isOpen
-
-        gate.update(pointerIsInside: region.contains(NSEvent.mouseLocation), now: .now)
-
-        if gate.wantsSampling { startSampling() } else { stopSampling() }
+        gate.update(pointerIsInside: inside, now: .now, dwell: dwell)
+        if gate.wantsSampling { startSampling() } else { sampler?.cancel(); sampler = nil }
         if gate.isOpen != wasOpen { onChange(gate.isOpen) }
     }
 
     private func startSampling() {
         guard sampler == nil else { return }
-
         sampler = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.samplingInterval)
-                guard let self else { return }
+                try? await Task.sleep(for: .milliseconds(30))
+                guard !Task.isCancelled, let self else { return }
                 sample()
             }
         }
-    }
-
-    private func stopSampling() {
-        sampler?.cancel()
-        sampler = nil
     }
 }

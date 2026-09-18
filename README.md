@@ -18,6 +18,12 @@ xcodebuild -project Kajo/Kajo.xcodeproj -scheme Kajo -configuration Debug build
 cd KajoKit && swift test
 ```
 
+## Run
+
+```bash
+xcodebuild -project Kajo/Kajo.xcodeproj -scheme Kajo -configuration Debug -derivedDataPath DerivedData build && open DerivedData/Build/Products/Debug/Kajo.app
+```
+
 ## License
 
 MIT

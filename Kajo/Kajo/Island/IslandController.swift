@@ -3,198 +3,203 @@ import KajoKit
 import Observation
 import SwiftUI
 
-/// Owns the island's window and keeps its geometry true.
-///
-/// The panel is built once and re-framed afterwards, because replacing a window
-/// loses its place in the window order. Geometry stays here rather than in
-/// SwiftUI: the frame decides where clicks land, so a size SwiftUI reported back
-/// would always be one layout pass behind.
+@Observable
 final class IslandController {
+    struct Display: Identifiable {
+        let id: UInt32
+        let name: String
+    }
+    private(set) var displays: [Display] = []
+    private(set) var selectedDisplayID: UInt32?
 
     private let store: AttentionStore
-
+    private let settings: NotificationSettings
     private var panel: NotchPanel?
     private let container = PassthroughContainerView()
     private let island: NSHostingView<IslandView>
-
     private var hover: HoverMonitor?
-
-    /// The visible order belongs to this hover interaction, not the agent store.
     private var queue = ExpandedQueue()
+    private var presentation = TransientPresentation()
+    private var metrics: ScreenMetrics?
+    private var ticker: Task<Void, Never>?
+    private var reduceMotion = false
 
-    private static let restingDrop: CGFloat = 14
-
-    /// The island when it has something to say. Two fixed sizes: a width that
-    /// tracked the text would re-frame the window whenever a project name
-    /// changed.
-    private static let speakingDrop: CGFloat = 24
-    private static let speakingWidth: CGFloat = 280
-
-    /// How far outside the island still counts as hovering. Hover takes nothing
-    /// away from anyone, unlike the click regions, so a generous target is free.
-    private static let hoverSlop: CGFloat = 4
-
-    init(store: AttentionStore) {
+    init(store: AttentionStore, settings: NotificationSettings) {
         self.store = store
-
-        // Placeholders; the first layOut replaces them before anything renders.
-        island = NSHostingView(
-            rootView: IslandView(
-                state: store.collapsed,
-                queue: ExpandedQueue(),
-                bodyWidth: ScreenMetrics.housinglessIslandWidth,
-                drop: Self.restingDrop,
-                topInset: 0
-            )
-        )
-
-        // Built here so it exists before the first layOut, which is what tells it
-        // where the island is. One made later is told nothing and goes on testing
-        // the pointer against an empty rect.
-        hover = HoverMonitor { [weak self] isOpen in
-            self?.setExpanded(isOpen)
-        }
+        self.settings = settings
+        island = NSHostingView(rootView: IslandView(
+            state: .idle, queue: ExpandedQueue(), bodyWidth: 36, bodyHeight: 36,
+            topInset: 0, offset: -56, notched: false, visible: false,
+            contentVisible: false, reduceMotion: false
+        ))
+        hover = HoverMonitor(onChange: { [weak self] open in
+            self?.setExpanded(open)
+        }, onHover: { [weak self] inside in
+            self?.presentation.setHovered(inside, now: .now)
+        }, onOutsideClick: { [weak self] in
+            guard let self, self.queue.isExpanded else { return }
+            self.hover?.reset()
+            self.setExpanded(false)
+        })
     }
 
     func start() {
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(displayConfigurationChanged),
-            name: NSApplication.didChangeScreenParametersNotification,
-            object: nil
-        )
-
+        NotificationCenter.default.addObserver(self, selector: #selector(displayConfigurationChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displayConfigurationChanged),
+            name: NSWorkspace.didWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displayConfigurationChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         container.addSubview(island)
-        observeStore()
-        layOut()
-
-        // After the first layOut, so the opening sample has a real region and a
-        // pointer already sitting on the notch counts as a hover.
+        store.onChange = { [weak self] snapshot, arrivals, now in
+            self?.update(snapshot: snapshot, arrivals: arrivals, now: now)
+        }
+        settings.onChange = { [weak self] in self?.tick() }
+        displayConfigurationChanged()
         hover?.start()
+    }
+
+    func showQueue() {
+        setExpanded(true)
+        hover?.openFromMenu()
+    }
+
+    func selectDisplay(_ id: UInt32?) {
+        selectedDisplayID = id
+        displayConfigurationChanged()
     }
 
     private func setExpanded(_ expanded: Bool) {
         guard expanded != queue.isExpanded else { return }
-
+        let now = Date.now
+        if expanded {
+            // Freeze the menu-bar anchor for this interaction.
+            metrics = ScreenMetrics.forIsland(displayID: selectedDisplayID)
+            presentation.openQueue(now: now)
+        } else {
+            presentation.closeQueue(now: now)
+        }
         queue.update(buckets: store.buckets, isExpanded: expanded)
-        layOut()
+        layOut(now: now)
+        scheduleClock()
     }
 
-    @objc private func displayConfigurationChanged() {
-        layOut()
+    @objc private func displayConfigurationChanged(_ notification: Notification? = nil) {
+        displays = NSScreen.screens.compactMap { screen in
+            ScreenMetrics.screenID(screen).map { Display(id: $0, name: screen.localizedName) }
+        }
+        if let selectedDisplayID, !displays.contains(where: { $0.id == selectedDisplayID }) {
+            self.selectedDisplayID = nil
+        }
+        let nextMetrics = ScreenMetrics.forIsland(displayID: selectedDisplayID)
+        // Auto-hide can change visibleFrame while the pointer is using the
+        // queue. Keep that anchor until closing; physical changes still cancel.
+        if notification?.name == NSApplication.didChangeScreenParametersNotification,
+           queue.isExpanded, let metrics, let nextMetrics,
+           metrics.frame == nextMetrics.frame, metrics.notchFrame == nextMetrics.notchFrame {
+            return
+        }
+        presentation.cancel()
+        hover?.reset()
+        queue.update(buckets: store.buckets, isExpanded: false)
+        metrics = nextMetrics
+        reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        layOut(now: .now)
+        scheduleClock()
     }
 
-    /// Watches the properties the island draws from.
-    ///
-    /// `withObservationTracking` fires once, so re-registering from the handler
-    /// is what makes it ongoing. The hop to a new main-actor turn is needed too:
-    /// the handler runs before the new value is stored.
-    private func observeStore() {
-        withObservationTracking {
-            _ = store.collapsed
+    private func tick() { update(snapshot: store.notifications, arrivals: [], now: .now) }
 
-            // Read even while collapsed so the next opening has current rows.
-            _ = store.buckets
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.observeStore()
-                self.layOut()
+    private func update(snapshot: NotificationSnapshot, arrivals: Set<String>, now: Date) {
+        let oldPhase = presentation.phase
+        presentation.update(snapshot: snapshot, arrivals: arrivals, preferences: settings.preferences,
+                            now: now, motionDuration: reduceMotion ? 0.16 : TransientPresentation.entranceDuration)
+        if oldPhase == .absent && presentation.phase == .entering {
+            metrics = ScreenMetrics.forIsland(displayID: selectedDisplayID)
+        }
+        queue.update(buckets: store.buckets, isExpanded: presentation.phase == .expanded)
+        layOut(now: now)
+        scheduleClock()
+    }
+
+    private func scheduleClock() {
+        guard presentation.needsClock else { ticker?.cancel(); ticker = nil; return }
+        guard ticker == nil else { return }
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard !Task.isCancelled, let self else { return }
+                tick()
             }
         }
     }
 
-    /// Places the panel, or hides it when there is nowhere to put it.
-    private func layOut() {
-        queue.update(buckets: store.buckets, isExpanded: queue.isExpanded)
-
-        // No screens at all is what a shut lid looks like.
-        guard let metrics = ScreenMetrics.forIsland() else {
+    private func layOut(now: Date) {
+        guard let metrics else {
             panel?.orderOut(nil)
+            container.interactiveRects = []
+            hover?.updateRegions([], body: nil, hiddenExternal: false)
             return
         }
-
         let panel = existingPanel(framedTo: metrics.frame)
-        let target = target(in: metrics)
+        let notched = metrics.hasNotch
+        let expanded = queue.isExpanded
+        let phase = presentation.phase
+        let elapsed = now.timeIntervalSince(presentation.phaseStartedAt ?? now)
+        let visible = phase != .absent
+        let openingCircle = phase == .entering && elapsed < IslandChrome.widenDelay
+        let retreating = phase == .exiting
+        let compactHeight: CGFloat = notched ? 24 : 36
+        let fullWidth = expanded ? ExpandedIslandMetrics.width : max(280, metrics.notchFrame?.width ?? 0)
+        let fullHeight = expanded ? min(ExpandedIslandMetrics.drop(for: queue), metrics.frame.height - 120) : compactHeight
+        let settled = metrics.transientBodyFrame(width: fullWidth, height: fullHeight)
+        let topInset = metrics.notchFrame?.height ?? 0
+        let offscreen = !visible || (retreating && elapsed >= IslandChrome.retreatTravelDelay)
+        let width: CGFloat = reduceMotion ? fullWidth : notched
+            ? (visible && !retreating ? fullWidth : metrics.notchFrame?.width ?? 180)
+            : (openingCircle || retreating || !visible ? 36 : fullWidth)
+        let height: CGFloat = reduceMotion ? fullHeight : notched
+            ? (visible && !retreating ? fullHeight : 0) : fullHeight
+        let offset: CGFloat = notched ? 0 : (offscreen && !reduceMotion ? -56 : metrics.frame.maxY - settled.maxY)
+        let contentVisible = expanded || phase == .notifying
+            || (phase == .entering && elapsed >= (reduceMotion ? 0 : IslandChrome.contentRevealDelay))
 
-        let islandRect = metrics.islandFrame(
-            width: target.width + 2 * IslandChrome.shoulder,
-            drop: target.drop
+        // This stage remains fixed even as rows change. Oversized queues scroll.
+        let stageWidth = max(ExpandedIslandMetrics.width, metrics.notchFrame?.width ?? 0)
+            + 2 * (IslandChrome.shoulder + IslandChrome.shadowMargin)
+        let center = metrics.notchFrame?.midX ?? metrics.frame.midX
+        container.frame = CGRect(origin: .zero, size: metrics.frame.size)
+        let stage = CGRect(x: center - metrics.frame.minX - stageWidth / 2, y: 0,
+                           width: stageWidth, height: metrics.frame.height)
+        if island.frame != stage { island.frame = stage }
+        let view = IslandView(
+            state: presentation.headline, queue: queue, bodyWidth: width, bodyHeight: height,
+            topInset: topInset, offset: offset, notched: notched,
+            visible: visible && (!reduceMotion || !retreating), contentVisible: contentVisible,
+            reduceMotion: reduceMotion
         )
+        if island.rootView != view { island.rootView = view }
 
-        container.frame = NSRect(origin: .zero, size: metrics.frame.size)
-
-        // Assigned directly and never animated, because a hosting view whose own
-        // frame animates scales its content instead of laying it out again.
-        island.frame = inPanel(stageFrame(in: metrics), on: metrics)
-        island.rootView = IslandView(
-            state: store.collapsed,
-            queue: queue,
-            bodyWidth: target.width,
-            drop: target.drop,
-            topInset: metrics.notchFrame?.height ?? 0
-        )
-
-        // These jump to the final rect while the island is still travelling. A
-        // pointer moving onto a card that is still growing would otherwise land
-        // outside the region and start the grace timer closing it.
-        container.interactiveRects = [inPanel(islandRect, on: metrics)]
-        hover?.updateRegion(islandRect.insetBy(dx: -Self.hoverSlop, dy: -Self.hoverSlop))
-
-        panel.orderFrontRegardless()
-    }
-
-    /// A screen-space rect in the panel's own coordinates, which start at the
-    /// screen's corner and can be negative on a second display.
-    private func inPanel(_ rect: CGRect, on metrics: ScreenMetrics) -> CGRect {
-        rect.offsetBy(dx: -metrics.frame.minX, dy: -metrics.frame.minY)
-    }
-
-    private var isResting: Bool {
-        if case .idle = store.collapsed { return true }
-        return false
-    }
-
-    /// How big the island is trying to be. Every size grows from the same
-    /// centre, so it never appears to slide sideways.
-    private func target(in metrics: ScreenMetrics) -> (width: CGFloat, drop: CGFloat) {
-        let restingWidth = metrics.restingIslandFrame(drop: 0).width
-
-        if queue.isExpanded {
-            return (
-                max(restingWidth, ExpandedIslandMetrics.width),
-                ExpandedIslandMetrics.drop(for: queue)
-            )
+        // Motion, shadows, the hidden sensor, and the travel corridor own no clicks.
+        let interactive = phase == .notifying || expanded
+        let body = interactive || (phase == .entering && contentVisible) ? settled : nil
+        container.interactiveRects = interactive ? [settled.offsetBy(dx: -metrics.frame.minX, dy: -metrics.frame.minY)] : []
+        panel.ignoresMouseEvents = !interactive
+        var regions = [metrics.recoverySensor]
+        if let body {
+            regions.append(body.insetBy(dx: -4, dy: -4))
+            regions.append(metrics.hoverCorridor(to: body))
         }
-
-        if isResting { return (restingWidth, Self.restingDrop) }
-
-        return (max(restingWidth, Self.speakingWidth), Self.speakingDrop)
+        hover?.updateRegions(regions, body: body,
+                             hiddenExternal: !notched && !interactive)
+        if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
-    /// The area the island is drawn inside. Sized for the expanded card even
-    /// while collapsed, so it changes only when the row count does — never while
-    /// the island is moving, which is the one time a resize would show.
-    private func stageFrame(in metrics: ScreenMetrics) -> CGRect {
-        let widest = max(ExpandedIslandMetrics.width, Self.speakingWidth)
-        let deepest = max(
-            ExpandedIslandMetrics.drop(for: queue),
-            Self.speakingDrop,
-            Self.restingDrop
-        )
-
-        return metrics.islandFrame(
-            width: widest + 2 * (IslandChrome.shoulder + IslandChrome.shadowMargin),
-            drop: deepest + IslandChrome.shadowMargin
-        )
-    }
-
-    private func existingPanel(framedTo frame: NSRect) -> NotchPanel {
+    private func existingPanel(framedTo frame: CGRect) -> NotchPanel {
         if let panel {
-            panel.setFrame(frame, display: true)
+            if panel.frame != frame { panel.setFrame(frame, display: true) }
             return panel
         }
-
         let panel = NotchPanel(contentRect: frame)
         panel.contentView = container
         self.panel = panel

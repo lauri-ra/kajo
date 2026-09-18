@@ -11,8 +11,8 @@ import Observation
 @Observable
 final class AttentionStore {
 
-    /// What the collapsed island shows. Derived, never assigned from outside, so
-    /// the island cannot disagree with the events it was built from.
+    /// Default queue summary for the simulator. Automatic delivery applies the
+    /// user's notification preferences independently of this blocked-first view.
     private(set) var collapsed: CollapsedState = .idle
 
     /// The four sections of the expanded island. Published alongside `collapsed`
@@ -21,6 +21,20 @@ final class AttentionStore {
     private(set) var buckets: [AttentionBucket] = []
 
     private var state = AgentState()
+
+    private(set) var notifications = NotificationSnapshot(state: AgentState(), now: .now)
+    /// Delivered synchronously after reduction so bursts cannot be lost through
+    /// SwiftUI observation coalescing. Refreshes carry no arrival identities.
+    var onChange: ((NotificationSnapshot, Set<String>, Date) -> Void)?
+
+    var blockedCount: Int {
+        buckets.reduce(0) { count, bucket in
+            switch bucket {
+            case .needsYou(let rows), .problems(let rows): count + rows.count
+            case .readyForReview, .background: count
+            }
+        }
+    }
 
     private var expiryTicker: Task<Void, Never>?
 
@@ -53,8 +67,10 @@ final class AttentionStore {
     }
 
     func apply(_ event: AgentEvent) {
-        state = EventReducer.apply(event, to: state, now: .now)
-        refresh()
+        let now = Date.now
+        let previous = notifications
+        state = EventReducer.apply(event, to: state, now: now)
+        refresh(now: now, previous: previous)
     }
 
     /// Forgets everything. Only the simulator uses this; real sessions end by
@@ -69,11 +85,9 @@ final class AttentionStore {
     /// The equality check is load-bearing rather than an optimisation: observation
     /// fires on assignment without comparing, so writing the same value every five
     /// seconds would restart animations and re-frame the panel forever.
-    private func refresh() {
+    private func refresh(now: Date = .now, previous: NotificationSnapshot? = nil) {
         // One clock for both, so the collapsed island and the expanded list can
         // never disagree about whether something has just expired.
-        let now = Date.now
-
         let nextCollapsed = PriorityResolver.collapsed(
             items: state.items,
             sessions: state.sessions,
@@ -87,5 +101,7 @@ final class AttentionStore {
             now: now
         )
         if nextBuckets != buckets { buckets = nextBuckets }
+        notifications = NotificationSnapshot(state: state, now: now)
+        onChange?(notifications, previous.map { notifications.arrivals(since: $0) } ?? [], now)
     }
 }

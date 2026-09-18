@@ -1,3 +1,4 @@
+import KajoKit
 import SwiftUI
 
 /// Fixed numbers for the island's chrome.
@@ -10,10 +11,19 @@ enum IslandChrome {
     /// content, so without this the blur stops dead at the island's edge.
     static let shadowMargin: CGFloat = 20
 
-    static let motion: Animation = .spring(response: 0.34, dampingFraction: 0.82)
+    static let durationScale = TransientPresentation.motionDurationScale
+    static let widenDelay = 0.12 * durationScale
+    static let retreatTravelDelay = 0.14 * durationScale
+    static let contentRevealDelay = 0.18 * durationScale
+
+    static let motion: Animation = .spring(response: 0.34 * durationScale, dampingFraction: 0.82)
+    static let widthMotion: Animation = .spring(response: 0.22 * durationScale, dampingFraction: 1)
+    static let travel: Animation = .easeInOut(duration: 0.18 * durationScale)
+    static let surfaceFade: Animation = .easeInOut(duration: 0.1 * durationScale)
+    static let reducedMotionFade: Animation = .easeInOut(duration: 0.16)
 
     /// Faster than the growth, so the wording settles before the shape stops.
-    static let fade: Animation = .easeInOut(duration: 0.16)
+    static let fade: Animation = .easeInOut(duration: 0.16 * durationScale)
 }
 
 /// The island's silhouette: square across the top, flared outwards at each

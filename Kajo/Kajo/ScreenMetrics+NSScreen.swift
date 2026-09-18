@@ -19,14 +19,14 @@ extension ScreenMetrics {
         )
     }
 
-    /// The screen the island should live on: the built-in notched display when
-    /// there is one, otherwise the main display as a pill. Nil only when the
-    /// system reports no screens at all, which happens with the lid shut.
-    static func forIsland(among screens: [NSScreen] = NSScreen.screens) -> ScreenMetrics? {
-        let candidates = screens.map(ScreenMetrics.init(from:))
+    /// The first screen owns the system menu bar. Unlike NSScreen.main, it does
+    /// not follow whichever application currently has keyboard focus.
+    static func forIsland(displayID: UInt32? = nil, among screens: [NSScreen] = NSScreen.screens) -> ScreenMetrics? {
+        let selected = screens.first { screenID($0) == displayID } ?? screens.first
+        return selected.map(ScreenMetrics.init(from:))
+    }
 
-        return candidates.first(where: \.hasNotch)
-            ?? NSScreen.main.map(ScreenMetrics.init(from:))
-            ?? candidates.first
+    static func screenID(_ screen: NSScreen) -> UInt32? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 }

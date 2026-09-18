@@ -1,77 +1,59 @@
 import KajoKit
 import SwiftUI
 
-/// The island, drawn inside a stage that is bigger than it and never moves.
-///
-/// Holding the hosting view's frame still is what lets the island animate: a
-/// frame animated by AppKit scales its content instead of laying it out again.
-/// The controller still decides the size and hands it down — nothing here is
-/// measured and reported back.
-struct IslandView: View {
-
+/// Fixed AppKit stage, animated SwiftUI body. Text is laid out at its natural
+/// size and clipped during the morph, never scaled with the hosting view.
+struct IslandView: View, Equatable {
     let state: CollapsedState
     let queue: ExpandedQueue
-
-    /// The body's width, not counting the shoulders.
     let bodyWidth: CGFloat
-
-    /// How far it reaches below the housing — the only part anyone sees.
-    let drop: CGFloat
-
-    /// The housing band at the top, which has no pixels behind it.
+    let bodyHeight: CGFloat
     let topInset: CGFloat
+    let offset: CGFloat
+    let notched: Bool
+    let visible: Bool
+    let contentVisible: Bool
+    let reduceMotion: Bool
 
     var body: some View {
-        island
-            .frame(width: bodyWidth + 2 * IslandChrome.shoulder, height: topInset + drop)
+        surface
+            .frame(width: bodyWidth + (notched ? 2 * IslandChrome.shoulder : 0), height: topInset + bodyHeight)
+            .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 4)
+            .opacity(visible ? 1 : 0)
+            .offset(y: offset)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .animation(IslandChrome.motion, value: bodyWidth)
-            .animation(IslandChrome.motion, value: drop)
+            .animation(reduceMotion ? nil : IslandChrome.widthMotion, value: bodyWidth)
+            .animation(reduceMotion ? nil : IslandChrome.motion, value: bodyHeight)
+            .animation(reduceMotion ? nil : IslandChrome.travel, value: offset)
+            .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.surfaceFade, value: visible)
+            .accessibilityHidden(!visible)
     }
 
-    private var island: some View {
-        let shape = IslandShape(shoulder: IslandChrome.shoulder, topInset: topInset)
-
-        return shape
-            .fill(Color.black)
-            .overlay { presentations }
-            // So content laid out for the final size does not spill out while
-            // the island is still growing.
-            .clipShape(shape)
-            .shadow(color: .black.opacity(0.45), radius: 12, x: 0, y: 5)
+    @ViewBuilder private var surface: some View {
+        if notched {
+            let shape = IslandShape(shoulder: IslandChrome.shoulder, topInset: topInset)
+            shape.fill(.black).overlay { presentations }.clipShape(shape)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: queue.isExpanded ? 18 : 36, style: .continuous)
+            shape.fill(.black).overlay { presentations }.clipShape(shape)
+        }
     }
 
-    /// Both presentations, cross-fading. Swapping outright would blank the card
-    /// before the shape had started to shrink.
     private var presentations: some View {
         ZStack(alignment: .top) {
             CollapsedPill(state: state)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: 280, height: notched ? 24 : 36)
                 .opacity(queue.isExpanded ? 0 : 1)
-
-            ExpandedIsland(queue: queue)
-                .opacity(queue.isExpanded ? 1 : 0)
+            ScrollView {
+                ExpandedIsland(queue: queue)
+                    .frame(width: ExpandedIslandMetrics.width)
+            }
+            .scrollIndicators(.hidden)
+            .opacity(queue.isExpanded ? 1 : 0)
         }
         .padding(.top, topInset)
-        .padding(.horizontal, IslandChrome.shoulder)
-        .animation(IslandChrome.fade, value: queue.isExpanded)
+        .opacity(contentVisible ? 1 : 0)
+        .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: contentVisible)
+        .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: queue.isExpanded)
     }
-}
-
-#Preview {
-    VStack(spacing: 0) {
-        IslandView(
-            state: .attention(
-                headline: "auth-api needs approval",
-                overflow: 2,
-                confidence: .providerConfirmed
-            ),
-            queue: ExpandedQueue(),
-            bodyWidth: 280,
-            drop: 24,
-            topInset: 32
-        )
-        .frame(width: 442, height: 120)
-    }
-    .background(Color.gray)
 }

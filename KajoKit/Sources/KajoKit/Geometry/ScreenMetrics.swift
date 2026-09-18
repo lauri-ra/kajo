@@ -51,6 +51,24 @@ public struct ScreenMetrics: Hashable, Sendable {
 
 extension ScreenMetrics {
 
+    /// Deliberately observes dwell only. Never use this as a click region.
+    public var recoverySensor: CGRect {
+        notchFrame ?? CGRect(x: frame.midX - 90, y: frame.maxY - 6, width: 180, height: 6)
+    }
+
+    /// External bodies settle below the visible menu bar, while their animation
+    /// starts at the physical edge. An auto-hidden menu bar leaves an 8 pt gap.
+    public func transientBodyFrame(width: CGFloat, height: CGFloat) -> CGRect {
+        if hasNotch { return islandFrame(width: width, drop: height) }
+        return CGRect(x: frame.midX - width / 2, y: visibleFrame.maxY - 8 - height,
+                      width: width, height: height)
+    }
+
+    public func hoverCorridor(to body: CGRect) -> CGRect {
+        CGRect(x: recoverySensor.minX, y: body.maxY,
+               width: recoverySensor.width, height: max(0, recoverySensor.minY - body.maxY))
+    }
+
     /// The camera housing, or nil on a screen without one.
     ///
     /// Horizontally it is the gap the two menu-bar strips leave between them,

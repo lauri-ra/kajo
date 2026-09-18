@@ -17,8 +17,9 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let store = AttentionStore()
+    let settings = NotificationSettings()
     private(set) lazy var simulator = EventSimulator(store: store)
-    private lazy var island = IslandController(store: store)
+    private(set) lazy var island = IslandController(store: store, settings: settings)
     private var observationListener: ObservationListener?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -48,13 +49,31 @@ struct KajoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     // LSUIElement is YES, so there is no Dock icon and no app menu — hence no
-    // free Cmd+Q, and the menu below has to provide it. MenuBarExtra is the only
-    // scene on purpose: an App with no scenes does not compile, and a WindowGroup
-    // would open a stray window at launch. The island itself is an NSPanel owned
-    // by the delegate.
+    // free Cmd+Q, and the menu below has to provide it. Settings opens only on
+    // demand; the island itself is an NSPanel owned by the delegate.
     var body: some Scene {
-        MenuBarExtra("Kajo", systemImage: "circle.dotted") {
-            SimulatorMenu(store: delegate.store, simulator: delegate.simulator)
+        MenuBarExtra {
+            Button("Show queue") { delegate.island.showQueue() }
+                .accessibilityLabel("Show Kajo attention queue")
+            Text(delegate.store.blockedCount == 0
+                 ? "Nothing blocked"
+                 : "\(delegate.store.blockedCount) waiting for attention")
+
+            Menu("Display") {
+                Button(delegate.island.selectedDisplayID == nil ? "✓ System main display" : "System main display") {
+                    delegate.island.selectDisplay(nil)
+                }
+                ForEach(delegate.island.displays) { display in
+                    Button((delegate.island.selectedDisplayID == display.id ? "✓ " : "") + display.name) {
+                        delegate.island.selectDisplay(display.id)
+                    }
+                }
+            }
+            SettingsLink { Text("Notifications…") }
+
+            Menu("Simulator") {
+                SimulatorMenu(store: delegate.store, simulator: delegate.simulator)
+            }
 
             Divider()
 
@@ -62,6 +81,13 @@ struct KajoApp: App {
                 NSApplication.shared.terminate(nil)
             }
             .keyboardShortcut("q")
+        } label: {
+            Image(systemName: delegate.store.blockedCount > 0 ? "circle.inset.filled" : "circle.dotted")
+                .accessibilityLabel(delegate.store.blockedCount > 0
+                    ? "Kajo, \(delegate.store.blockedCount) items waiting" : "Kajo")
+        }
+        Settings {
+            NotificationSettingsView(settings: delegate.settings)
         }
     }
 }
