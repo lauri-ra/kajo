@@ -111,6 +111,10 @@ public enum EventReducer {
     /// to be revised once Kajo has watched real sessions.
     public static let requestLifetime: TimeInterval = 10 * 60
 
+    /// How long a completion can occupy the collapsed island. The item stays
+    /// pending in the expanded review queue after this interval.
+    public static let completionVisibilityDuration: TimeInterval = 5 * 60
+
     /// Applies one event. This is the entry point the app uses, since events
     /// arrive one at a time.
     ///

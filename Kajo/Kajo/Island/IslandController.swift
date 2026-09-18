@@ -19,9 +19,8 @@ final class IslandController {
 
     private var hover: HoverMonitor?
 
-    /// Whether the pointer has earned the expanded presentation. A fact about
-    /// the pointer, not about any agent, so nothing outside this class sees it.
-    private var isExpanded = false
+    /// The visible order belongs to this hover interaction, not the agent store.
+    private var queue = ExpandedQueue()
 
     private static let restingDrop: CGFloat = 14
 
@@ -42,8 +41,7 @@ final class IslandController {
         island = NSHostingView(
             rootView: IslandView(
                 state: store.collapsed,
-                buckets: store.buckets,
-                isExpanded: false,
+                queue: ExpandedQueue(),
                 bodyWidth: ScreenMetrics.housinglessIslandWidth,
                 drop: Self.restingDrop,
                 topInset: 0
@@ -76,9 +74,9 @@ final class IslandController {
     }
 
     private func setExpanded(_ expanded: Bool) {
-        guard expanded != isExpanded else { return }
+        guard expanded != queue.isExpanded else { return }
 
-        isExpanded = expanded
+        queue.update(buckets: store.buckets, isExpanded: expanded)
         layOut()
     }
 
@@ -95,8 +93,7 @@ final class IslandController {
         withObservationTracking {
             _ = store.collapsed
 
-            // Read even while collapsed: a new row changes the card's height, so
-            // it has to re-frame the window and not only redraw it.
+            // Read even while collapsed so the next opening has current rows.
             _ = store.buckets
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -109,6 +106,8 @@ final class IslandController {
 
     /// Places the panel, or hides it when there is nowhere to put it.
     private func layOut() {
+        queue.update(buckets: store.buckets, isExpanded: queue.isExpanded)
+
         // No screens at all is what a shut lid looks like.
         guard let metrics = ScreenMetrics.forIsland() else {
             panel?.orderOut(nil)
@@ -130,8 +129,7 @@ final class IslandController {
         island.frame = inPanel(stageFrame(in: metrics), on: metrics)
         island.rootView = IslandView(
             state: store.collapsed,
-            buckets: store.buckets,
-            isExpanded: isExpanded,
+            queue: queue,
             bodyWidth: target.width,
             drop: target.drop,
             topInset: metrics.notchFrame?.height ?? 0
@@ -162,10 +160,10 @@ final class IslandController {
     private func target(in metrics: ScreenMetrics) -> (width: CGFloat, drop: CGFloat) {
         let restingWidth = metrics.restingIslandFrame(drop: 0).width
 
-        if isExpanded {
+        if queue.isExpanded {
             return (
                 max(restingWidth, ExpandedIslandMetrics.width),
-                ExpandedIslandMetrics.drop(for: store.buckets)
+                ExpandedIslandMetrics.drop(for: queue)
             )
         }
 
@@ -180,7 +178,7 @@ final class IslandController {
     private func stageFrame(in metrics: ScreenMetrics) -> CGRect {
         let widest = max(ExpandedIslandMetrics.width, Self.speakingWidth)
         let deepest = max(
-            ExpandedIslandMetrics.drop(for: store.buckets),
+            ExpandedIslandMetrics.drop(for: queue),
             Self.speakingDrop,
             Self.restingDrop
         )

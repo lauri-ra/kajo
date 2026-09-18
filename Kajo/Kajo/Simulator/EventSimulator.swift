@@ -23,7 +23,7 @@ final class EventSimulator {
     /// A request that has been raised and can still be answered. The identifiers
     /// have to be kept: resolving is matched by recomputing the item's id from
     /// them, so an answer built with the wrong turn clears nothing.
-    private struct Request {
+    private struct Request: Equatable {
         let sessionID: AgentSessionID
         let turnID: String
         let toolCallID: String?
@@ -50,6 +50,7 @@ final class EventSimulator {
     private var startedIDs: [AgentSessionID] = []
 
     private var pendingRequests: [Request] = []
+    private var queueDemoTask: Task<Void, Never>?
 
     /// Spreads consecutive actions across the running sessions, so two approvals
     /// produce two differently named headlines rather than one item twice.
@@ -58,6 +59,7 @@ final class EventSimulator {
     /// A short-lived approval, for watching the expiry clock work. The real
     /// lifetime is ten minutes, which is far too long to sit and watch.
     static let demoExpiry: TimeInterval = 15
+    private static let queueDemoStepDelay: Duration = .seconds(5)
 
     init(store: AttentionStore) {
         self.store = store
@@ -68,6 +70,7 @@ final class EventSimulator {
     var canStartSession: Bool { startedIDs.count < agents.count }
     var hasLiveSession: Bool { !startedIDs.isEmpty }
     var hasResolvableRequest: Bool { !pendingRequests.isEmpty }
+    var isQueueDemoRunning: Bool { queueDemoTask != nil }
 
     // MARK: - Sessions
 
@@ -81,6 +84,7 @@ final class EventSimulator {
 
     func endNewestSession() {
         guard let sessionID = startedIDs.popLast() else { return }
+        cancelQueueDemo()
 
         // The reducer expires this session's pending requests itself, so the
         // simulator only has to stop offering to answer them.
@@ -91,7 +95,10 @@ final class EventSimulator {
     // MARK: - Attention
 
     func requestApproval(expiresIn lifetime: TimeInterval? = nil) {
-        let agent = nextTarget()
+        requestApproval(from: nextTarget(), expiresIn: lifetime)
+    }
+
+    private func requestApproval(from agent: Agent, expiresIn lifetime: TimeInterval? = nil) {
         let turnID = newID()
         let toolCallID = newID()
 
@@ -134,7 +141,13 @@ final class EventSimulator {
     }
 
     func resolveNewestRequest() {
-        guard let request = pendingRequests.popLast() else { return }
+        guard let request = pendingRequests.last else { return }
+        resolve(request)
+    }
+
+    private func resolve(_ request: Request) {
+        guard let index = pendingRequests.firstIndex(of: request) else { return }
+        pendingRequests.remove(at: index)
 
         store.apply(
             AgentEvent(
@@ -188,10 +201,74 @@ final class EventSimulator {
     }
 
     func reset() {
+        cancelQueueDemo()
         startedIDs = []
         pendingRequests = []
         cursor = 0
         store.reset()
+    }
+
+    // MARK: - Timed queue demo
+
+    /// Start from a known queue, leaving time to hover before each update.
+    /// The two problems begin as guesses; confirming the newer one makes its
+    /// priority change visible when the card is closed and reopened.
+    func runQueueDemo() {
+        reset()
+        for _ in agents { startSession() }
+        requestInput()
+        guard let originalRequest = pendingRequests.last else { return }
+
+        let olderAgent = agents[1]
+        let newerAgent = agents[2]
+        let newerTurnID = newID()
+        let now = Date.now
+        let stalled = AttentionPayload(
+            kind: .problem,
+            title: "No output recently",
+            confidence: .inferred
+        )
+
+        // Explicit ages keep their initial order independent of clock precision.
+        emit(.turnFailed, from: olderAgent, turnID: newID(), attention: stalled,
+             occurredAt: now.addingTimeInterval(-2))
+        emit(.turnFailed, from: newerAgent, turnID: newerTurnID, attention: stalled,
+             occurredAt: now.addingTimeInterval(-1))
+
+        queueDemoTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: Self.queueDemoStepDelay)
+                try Task.checkCancellation()
+                self?.emit(
+                    .turnFailed,
+                    from: newerAgent,
+                    turnID: newerTurnID,
+                    attention: AttentionPayload(
+                        kind: .problem,
+                        title: "Command failed",
+                        summary: "Tests exited with status 1"
+                    )
+                )
+
+                try await Task.sleep(for: Self.queueDemoStepDelay)
+                try Task.checkCancellation()
+                self?.requestApproval(from: olderAgent)
+
+                try await Task.sleep(for: Self.queueDemoStepDelay)
+                try Task.checkCancellation()
+                self?.resolve(originalRequest)
+                self?.queueDemoTask = nil
+            } catch {
+                // Reset/restart already clears the handle. A cancelled old task
+                // must not clear a newer demo's handle or emit another event.
+                return
+            }
+        }
+    }
+
+    private func cancelQueueDemo() {
+        queueDemoTask?.cancel()
+        queueDemoTask = nil
     }
 
     // MARK: - Plumbing
@@ -212,13 +289,14 @@ final class EventSimulator {
         from agent: Agent,
         turnID: String? = nil,
         toolCallID: String? = nil,
-        attention: AttentionPayload? = nil
+        attention: AttentionPayload? = nil,
+        occurredAt: Date = .now
     ) {
         store.apply(
             AgentEvent(
                 sessionID: agent.sessionID,
                 kind: kind,
-                occurredAt: .now,
+                occurredAt: occurredAt,
                 turnID: turnID,
                 toolCallID: toolCallID,
                 project: agent.project,

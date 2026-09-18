@@ -275,7 +275,7 @@ struct PriorityResolverCollapsedTests {
     }
 
     @Test func aConfirmedProblemOutranksAnUnseenCompletion() {
-        let finished = makeItem("t1", in: website, kind: .readyForReview, createdAt: at(-300))
+        let finished = makeItem("t1", in: website, kind: .readyForReview, createdAt: at(-240))
         let failed = makeItem("t2", in: authAPI, kind: .problem, createdAt: at(-5))
 
         let state = PriorityResolver.collapsed(items: [finished, failed], sessions: [authAPI, website], now: noon)
@@ -293,6 +293,34 @@ struct PriorityResolverCollapsedTests {
         #expect(state == .attention(headline: "auth-api may have stopped", overflow: 0, confidence: .inferred))
     }
 
+    @Test func anInferredProblemOutranksCompletionsWithoutCountingThem() {
+        let earlier = makeItem("t1", in: website, kind: .readyForReview, createdAt: at(-240))
+        let stalled = makeItem("t2", in: authAPI, kind: .problem, confidence: .inferred, createdAt: at(-5))
+        let later = makeItem("t3", in: website, kind: .readyForReview, createdAt: at(-1))
+
+        let state = PriorityResolver.collapsed(
+            items: [earlier, later, stalled],
+            sessions: [authAPI, website],
+            now: noon
+        )
+
+        #expect(state == .attention(headline: "auth-api may have stopped", overflow: 0, confidence: .inferred))
+    }
+
+    @Test func aConfirmedProblemOutranksAnOlderInferredProblem() {
+        let stalled = makeItem("t1", in: authAPI, kind: .problem, confidence: .inferred, createdAt: at(-240))
+        let finished = makeItem("t2", in: website, kind: .readyForReview, createdAt: at(-20))
+        let failed = makeItem("t3", in: website, kind: .problem, createdAt: at(-5))
+
+        let state = PriorityResolver.collapsed(
+            items: [stalled, finished, failed],
+            sessions: [authAPI, website],
+            now: noon
+        )
+
+        #expect(state == .attention(headline: "website failed", overflow: 1, confidence: .providerConfirmed))
+    }
+
     @Test func aFinishedTurnWithNothingBlockedShowsAsACompletion() {
         let finished = makeItem("t1", in: website, kind: .readyForReview, createdAt: at(-18))
 
@@ -304,7 +332,7 @@ struct PriorityResolverCollapsedTests {
     /// Completions are passive: while anything waits on a person, the completion
     /// stays out of the collapsed island entirely.
     @Test func aCompletionNeverDisplacesSomethingBlocked() {
-        let finished = makeItem("t1", in: website, kind: .readyForReview, createdAt: at(-600))
+        let finished = makeItem("t1", in: website, kind: .readyForReview, createdAt: at(-240))
         let input = makeItem("t2", in: authAPI, kind: .input, createdAt: at(-5))
 
         let state = PriorityResolver.collapsed(items: [finished, input], sessions: [authAPI, website], now: noon)
@@ -320,6 +348,58 @@ struct PriorityResolverCollapsedTests {
         let state = PriorityResolver.collapsed(items: [orphan], sessions: [], now: noon)
 
         #expect(state == .attention(headline: "Claude · 9f3c1a2b needs approval", overflow: 0, confidence: .providerConfirmed))
+    }
+}
+
+// MARK: - Completion decay
+
+@Suite("PriorityResolver completion decay")
+struct PriorityResolverCompletionDecayTests {
+    @Test func aCompletionLeavesTheCollapsedIslandAtFiveMinutes() {
+        let session = makeSession("website", phase: .idle)
+        let finished = makeItem("t1", in: session, kind: .readyForReview, createdAt: noon)
+
+        #expect(PriorityResolver.collapsed(items: [finished], sessions: [session], now: at(299))
+            == .completion(text: "website ready"))
+        #expect(PriorityResolver.collapsed(items: [finished], sessions: [session], now: at(300))
+            == .idle)
+    }
+
+    @Test(arguments: [SessionPhase.running, .idle])
+    func aSixMinuteOldCompletionStaysInReviewButReleasesTheIsland(_ phase: SessionPhase) {
+        let session = makeSession("website", phase: phase)
+        let finished = makeItem("t1", in: session, kind: .readyForReview, createdAt: at(-360))
+
+        let collapsed = PriorityResolver.collapsed(items: [finished], sessions: [session], now: noon)
+        let review = PriorityResolver.buckets(items: [finished], sessions: [session], now: noon)
+            .first { $0.kind == .readyForReview }
+
+        #expect(collapsed == (phase == .running ? .active(count: 1) : .idle))
+        #expect(review?.attentionRows.map(\.item) == [finished])
+    }
+
+    @Test func anOlderCompletionDoesNotHideARecentOne() {
+        let website = makeSession("website", phase: .idle)
+        let authAPI = makeSession("auth-api", phase: .idle)
+        let old = makeItem("t1", in: website, kind: .readyForReview, createdAt: at(-360))
+        let recent = makeItem("t2", in: authAPI, kind: .readyForReview, createdAt: at(-60))
+        let items = [recent, old]
+        let sessions = [website, authAPI]
+
+        #expect(PriorityResolver.collapsed(items: items, sessions: sessions, now: noon)
+            == .completion(text: "auth-api ready"))
+
+        let review = PriorityResolver.buckets(items: items, sessions: sessions, now: noon)
+            .first { $0.kind == .readyForReview }
+        #expect(review?.attentionRows.map(\.item) == [old, recent])
+    }
+
+    @Test func anOlderApprovalStillTakesTheCollapsedIsland() {
+        let session = makeSession("auth-api")
+        let approval = makeItem("t1", in: session, kind: .approval, createdAt: at(-360))
+
+        #expect(PriorityResolver.collapsed(items: [approval], sessions: [session], now: noon)
+            == .attention(headline: "auth-api needs approval", overflow: 0, confidence: .providerConfirmed))
     }
 }
 

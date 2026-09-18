@@ -23,47 +23,58 @@ struct ExpandedIslandMetrics {
 
     /// Height of the one line shown when there is genuinely nothing to list.
     static let placeholderHeight: CGFloat = 22
+    static let updateNoticeHeight: CGFloat = 16
 
     /// How far the expanded island has to reach below the housing to fit
-    /// `buckets` without clipping.
-    static func drop(for buckets: [AttentionBucket]) -> CGFloat {
+    /// the visible rows and any new-item notice without clipping.
+    static func drop(for queue: ExpandedQueue) -> CGFloat {
         let padding = verticalPadding * 2
+        let notice = queue.newItemCount > 0 ? sectionSpacing + updateNoticeHeight : 0
 
-        guard !buckets.isEmpty else { return padding + placeholderHeight }
+        guard !queue.sections.isEmpty else { return padding + placeholderHeight + notice }
 
-        // A bucket holds attention rows or sessions, never both, so the larger of
-        // the two counts is that section's row count.
-        let rows = buckets.reduce(0) { $0 + max($1.attentionRows.count, $1.sessions.count) }
-        let gaps = CGFloat(buckets.count - 1) * sectionSpacing
+        let rows = queue.sections.reduce(0) { $0 + $1.rows.count }
+        let gaps = CGFloat(queue.sections.count - 1) * sectionSpacing
 
         return padding
-            + CGFloat(buckets.count) * headerHeight
+            + CGFloat(queue.sections.count) * headerHeight
             + CGFloat(rows) * rowHeight
             + gaps
+            + notice
     }
 }
 
 /// The island once someone has looked at it: the queue, in the four sections the
-/// resolver already put everything into.
+/// resolver supplies, with positions held for the current hover interaction.
 ///
 /// This is the first surface allowed to show provider text — a tool's arguments,
 /// an agent's own summary — so it is also the first place a line limit is
 /// load-bearing rather than cosmetic.
 struct ExpandedIsland: View {
 
-    let buckets: [AttentionBucket]
+    let queue: ExpandedQueue
 
     var body: some View {
         VStack(alignment: .leading, spacing: ExpandedIslandMetrics.sectionSpacing) {
-            if buckets.isEmpty {
-                Text("Nothing waiting")
+            if queue.sections.isEmpty {
+                Text(queue.newItemCount > 0 ? "Queue updated" : "Nothing waiting")
                     .font(.system(size: 11))
                     .foregroundStyle(Color.white.opacity(0.45))
                     .frame(height: ExpandedIslandMetrics.placeholderHeight)
             } else {
-                ForEach(buckets) { bucket in
-                    section(bucket)
+                ForEach(queue.sections) { section in
+                    sectionView(section)
                 }
+            }
+
+            if queue.newItemCount > 0 {
+                Text(queue.newItemCount == 1
+                    ? "1 new item · Reopen to view"
+                    : "\(queue.newItemCount) new items · Reopen to view")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .lineLimit(1)
+                    .frame(height: ExpandedIslandMetrics.updateNoticeHeight, alignment: .leading)
             }
         }
         .padding(.horizontal, ExpandedIslandMetrics.horizontalPadding)
@@ -72,18 +83,20 @@ struct ExpandedIsland: View {
     }
 
     @ViewBuilder
-    private func section(_ bucket: AttentionBucket) -> some View {
+    private func sectionView(_ section: ExpandedQueue.Section) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title(for: bucket.kind))
+            Text(title(for: section.kind))
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(0.35))
                 .textCase(.uppercase)
                 .frame(height: ExpandedIslandMetrics.headerHeight, alignment: .leading)
 
-            if case .background(let sessions) = bucket {
-                ForEach(sessions) { BackgroundRow(session: $0) }
-            } else {
-                ForEach(bucket.attentionRows) { AttentionRowView(row: $0) }
+            ForEach(section.rows) { row in
+                switch row {
+                case .attention(let attention): AttentionRowView(row: attention)
+                case .session(let session): BackgroundRow(session: session)
+                case .removed(_, let projectName): RemovedRow(projectName: projectName)
+                }
             }
         }
     }
@@ -95,6 +108,31 @@ struct ExpandedIsland: View {
         case .readyForReview: "Ready for review"
         case .background: "Background"
         }
+    }
+}
+
+/// Keeps the slot without displaying an obsolete request, activity, or timer.
+private struct RemovedRow: View {
+    let projectName: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(Color.white.opacity(0.15))
+                .frame(width: 5, height: 5)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(projectName)
+                    .font(.system(size: 11))
+                    .lineLimit(1)
+                Text("No longer in queue")
+                    .font(.system(size: 10))
+            }
+            .foregroundStyle(Color.white.opacity(0.35))
+
+            Spacer(minLength: 4)
+        }
+        .frame(height: ExpandedIslandMetrics.rowHeight)
     }
 }
 

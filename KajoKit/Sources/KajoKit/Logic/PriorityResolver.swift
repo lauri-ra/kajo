@@ -51,7 +51,13 @@ public enum PriorityResolver {
         sessions: [AgentSession],
         now: Date
     ) -> CollapsedState {
-        let waiting = sortedByPriority(stillWaiting(items, at: now))
+        // Older completions yield the ambient surface but remain in the expanded
+        // review queue. This is a presentation limit, not an item expiry.
+        let visible = stillWaiting(items, at: now).filter { item in
+            item.kind != .readyForReview
+                || now.timeIntervalSince(item.createdAt) < EventReducer.completionVisibilityDuration
+        }
+        let waiting = sortedByPriority(visible)
 
         guard let leader = waiting.first else {
             let working = sessions.count { $0.phase.isWorking }
@@ -82,16 +88,15 @@ public enum PriorityResolver {
 
     // MARK: - Priority
 
-    /// Six levels minus the last: running sessions are not attention items and
-    /// become the background section instead. A confirmed problem outranks an
-    /// unseen completion; an inferred one does not, because Kajo guessing a
-    /// session died is a weaker claim than a provider stating a turn finished.
+    /// Problems take precedence over passive completions. Confirmed failures
+    /// come before inferred problems, whose wording and confidence stay tentative.
+    /// Running sessions are not attention items and form the background section.
     private enum Rank: Int {
         case pendingApproval = 1
         case pendingInput = 2
         case confirmedProblem = 3
-        case unseenCompletion = 4
-        case inferredProblem = 5
+        case inferredProblem = 4
+        case unseenCompletion = 5
     }
 
     private static func rank(of item: AttentionItem) -> Rank {
@@ -104,7 +109,7 @@ public enum PriorityResolver {
         }
     }
 
-    /// Which section a rank is drawn in. Ranks 3 and 5 share *Problems*: grouping
+    /// Which section a rank is drawn in. Both problem ranks share *Problems*: grouping
     /// and priority are separate questions, so both appear under one heading with
     /// the confirmed one listed first.
     private static func section(for rank: Rank) -> AttentionBucket.Kind {

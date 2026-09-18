@@ -10,8 +10,7 @@ import SwiftUI
 struct IslandView: View {
 
     let state: CollapsedState
-    let buckets: [AttentionBucket]
-    let isExpanded: Bool
+    let queue: ExpandedQueue
 
     /// The body's width, not counting the shoulders.
     let bodyWidth: CGFloat
@@ -48,14 +47,14 @@ struct IslandView: View {
         ZStack(alignment: .top) {
             CollapsedPill(state: state)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .opacity(isExpanded ? 0 : 1)
+                .opacity(queue.isExpanded ? 0 : 1)
 
-            ExpandedIsland(buckets: buckets)
-                .opacity(isExpanded ? 1 : 0)
+            ExpandedIsland(queue: queue)
+                .opacity(queue.isExpanded ? 1 : 0)
         }
         .padding(.top, topInset)
         .padding(.horizontal, IslandChrome.shoulder)
-        .animation(IslandChrome.fade, value: isExpanded)
+        .animation(IslandChrome.fade, value: queue.isExpanded)
     }
 }
 
@@ -67,8 +66,7 @@ struct IslandView: View {
                 overflow: 2,
                 confidence: .providerConfirmed
             ),
-            buckets: [],
-            isExpanded: false,
+            queue: ExpandedQueue(),
             bodyWidth: 280,
             drop: 24,
             topInset: 32

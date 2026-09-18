@@ -30,7 +30,8 @@ final class AttentionStore {
     /// event arrives to say so — a declined approval sends nothing at all. So
     /// without a clock the island would keep showing a request the agent gave up
     /// on. Five seconds is short enough that nobody notices the delay and long
-    /// enough to leave the CPU alone.
+    /// enough to leave the CPU alone. The same clock lets older completions
+    /// yield the collapsed island while remaining in the review queue.
     private static let tickInterval: Duration = .seconds(5)
 
     /// Starts the clock. Separate from `init` because a running timer belongs to

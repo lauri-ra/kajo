@@ -27,6 +27,13 @@ struct SimulatorMenu: View {
 
         Divider()
 
+        Button(simulator.isQueueDemoRunning ? "Restart timed queue demo" : "Run timed queue demo") {
+            simulator.runQueueDemo()
+        }
+        Text("Resets queue · Hover over the island for 15 seconds")
+
+        Divider()
+
         // The clock is otherwise invisible: a real request waits ten minutes
         // before expiring, and nothing on screen shows that it is being counted.
         Button("Simulate approval expiring in \(Int(EventSimulator.demoExpiry))s") {
