@@ -5,10 +5,15 @@ let package = Package(
     name: "KajoKit",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "KajoKit", targets: ["KajoKit"])
+        .library(name: "KajoKit", targets: ["KajoKit"]),
+        .library(name: "KajoIPC", targets: ["KajoIPC"]),
+        .executable(name: "kajo-observe", targets: ["KajoObserve"]),
     ],
     targets: [
         .target(name: "KajoKit"),
+        .target(name: "KajoIPC", dependencies: ["KajoKit"]),
+        .executableTarget(name: "KajoObserve", dependencies: ["KajoIPC"]),
         .testTarget(name: "KajoKitTests", dependencies: ["KajoKit"]),
+        .testTarget(name: "KajoIPCTests", dependencies: ["KajoIPC"]),
     ]
 )

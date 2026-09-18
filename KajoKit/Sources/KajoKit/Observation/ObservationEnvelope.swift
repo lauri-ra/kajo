@@ -1,0 +1,53 @@
+import Foundation
+
+/// The observation wire format. Provider interpretation belongs to ingest, not
+/// the transport or reducer. Payloads are held in memory only.
+public struct ObservationEnvelope: Codable, Equatable, Sendable {
+    public static let currentVersion = 1
+    public static let maximumMessageBytes = 64 * 1024
+
+    public let protocolVersion: Int
+    public let provider: AgentProvider
+    public let payload: JSONValue
+
+    public init(provider: AgentProvider, payload: JSONValue) {
+        protocolVersion = Self.currentVersion
+        self.provider = provider
+        self.payload = payload
+    }
+
+    /// Unknown fields are ignored; unsupported versions and providers are
+    /// rejected for this message only. A hook payload must be a JSON object.
+    public static func decode(_ data: Data) throws -> Self {
+        guard !data.isEmpty, data.count <= maximumMessageBytes else {
+            throw ValidationError.invalidSize
+        }
+        return try JSONDecoder().decode(Self.self, from: data)
+    }
+
+    public func encoded() throws -> Data {
+        guard case .object = payload else { throw ValidationError.invalidPayload }
+        let data = try JSONEncoder().encode(self)
+        guard data.count <= Self.maximumMessageBytes else {
+            throw ValidationError.invalidSize
+        }
+        return data
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        protocolVersion = try fields.decode(Int.self, forKey: .protocolVersion)
+        guard protocolVersion == Self.currentVersion else {
+            throw ValidationError.unsupportedVersion
+        }
+        provider = try fields.decode(AgentProvider.self, forKey: .provider)
+        payload = try fields.decode(JSONValue.self, forKey: .payload)
+        guard case .object = payload else { throw ValidationError.invalidPayload }
+    }
+
+    public enum ValidationError: Error {
+        case invalidSize
+        case unsupportedVersion
+        case invalidPayload
+    }
+}

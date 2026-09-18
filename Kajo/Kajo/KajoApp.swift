@@ -5,6 +5,8 @@
 
 import AppKit
 import KajoKit
+import KajoIPC
+import OSLog
 import SwiftUI
 
 /// Holds the objects that outlive any view, and gives them a launch moment.
@@ -17,10 +19,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = AttentionStore()
     private(set) lazy var simulator = EventSimulator(store: store)
     private lazy var island = IslandController(store: store)
+    private var observationListener: ObservationListener?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.start()
         island.start()
+        let logger = Logger(subsystem: "com.lauri-ra.Kajo", category: "Observation")
+        let listener = ObservationListener { envelope in
+            // The next M2 slice will map envelopes into AgentEvents. Until
+            // then, exercise receipt without exposing or retaining payloads.
+            logger.debug("Received observation from \(envelope.provider.rawValue, privacy: .public)")
+        }
+        do {
+            try listener.start()
+            observationListener = listener
+        } catch {
+            logger.error("Observation listener could not start")
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        observationListener?.stop()
     }
 }
 

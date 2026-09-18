@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		CF14B0C23014024E007D3A5B /* KajoKit in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C13014024E007D3A5B /* KajoKit */; };
+		CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C33014024E007D3A5B /* KajoIPC */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +29,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CF14B0C23014024E007D3A5B /* KajoKit in Frameworks */,
+				CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -71,6 +73,7 @@
 			name = Kajo;
 			packageProductDependencies = (
 				CF14B0C13014024E007D3A5B /* KajoKit */,
+				CF14B0C33014024E007D3A5B /* KajoIPC */,
 			);
 			productName = Kajo;
 			productReference = CF14B0AD3014024E007D3A5B /* Kajo.app */;
@@ -341,6 +344,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		CF14B0C33014024E007D3A5B /* KajoIPC */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KajoIPC;
+		};
 		CF14B0C13014024E007D3A5B /* KajoKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = KajoKit;
