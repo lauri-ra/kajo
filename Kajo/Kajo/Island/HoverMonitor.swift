@@ -5,20 +5,24 @@ import KajoKit
 /// or travel corridor. Local monitors return the original event unchanged.
 final class HoverMonitor {
     private var gate = HoverGate()
+    private var edgeGate = EdgeHoverGate()
     private var globalMonitor: Any?
     private var localMonitor: Any?
-    private var sampler: Task<Void, Never>?
+    private var sampler: Timer?
+    private var samplingInterval: TimeInterval?
     private var regions: [CGRect] = []
     private var body: CGRect?
-    private var dwell = HoverGate.dwell
+    private var sensor: CGRect = .zero
+    private var lip: CGRect = .zero
+    private var usesEdgeRecovery = false
     private var waitingForEntry = false
     private var suppressedUntilLeave = false
     private var wasOverBody = false
-    private let onChange: (Bool) -> Void
+    private let onChange: (EdgeHoverGate.Stage) -> Void
     private let onHover: (Bool) -> Void
     private let onOutsideClick: () -> Void
 
-    init(onChange: @escaping (Bool) -> Void, onHover: @escaping (Bool) -> Void,
+    init(onChange: @escaping (EdgeHoverGate.Stage) -> Void, onHover: @escaping (Bool) -> Void,
          onOutsideClick: @escaping () -> Void) {
         self.onChange = onChange
         self.onHover = onHover
@@ -38,39 +42,54 @@ final class HoverMonitor {
         sample()
     }
 
-    func updateRegions(_ regions: [CGRect], body: CGRect?, hiddenExternal: Bool) {
+    func updateRegions(_ regions: [CGRect], body: CGRect?, sensor: CGRect = .zero,
+                       lip: CGRect = .zero, usesEdgeRecovery: Bool) {
+        if self.usesEdgeRecovery != usesEdgeRecovery {
+            let wasOpen = stage == .queue
+            gate.reset()
+            edgeGate.reset()
+            if wasOpen {
+                if usesEdgeRecovery { edgeGate.openQueue() } else { gate.open() }
+            }
+        }
+        self.usesEdgeRecovery = usesEdgeRecovery
         self.regions = regions
         self.body = body
-        dwell = hiddenExternal ? 0.4 : HoverGate.dwell
-        if regions.contains(where: { $0.contains(NSEvent.mouseLocation) }) { startSampling() }
+        self.sensor = sensor
+        self.lip = lip
+        // The common-mode timer samples the new geometry without re-entering
+        // the controller while it is still laying out the island.
     }
 
     func openFromMenu() {
-        gate.open()
+        if usesEdgeRecovery { edgeGate.openQueue() } else { gate.open() }
         waitingForEntry = true
         suppressedUntilLeave = false
-        startSampling()
+        updateSamplingInterval()
     }
 
     func reset() {
         gate.reset()
+        edgeGate.reset()
         waitingForEntry = false
-        suppressedUntilLeave = true
+        let point = NSEvent.mouseLocation
+        suppressedUntilLeave = regions.contains { HoverRegion.contains(point, in: $0) }
         wasOverBody = false
     }
 
     private func receive(_ event: NSEvent) {
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
-           body?.contains(NSEvent.mouseLocation) != true {
+           body.map({ HoverRegion.contains(NSEvent.mouseLocation, in: $0) }) != true {
             onOutsideClick()
         }
         sample()
     }
 
     private func sample() {
+        defer { updateSamplingInterval() }
         let point = NSEvent.mouseLocation
-        let inside = regions.contains { $0.contains(point) }
-        let overBody = body?.contains(point) == true
+        let inside = regions.contains { HoverRegion.contains(point, in: $0) }
+        let overBody = body.map { HoverRegion.contains(point, in: $0) } == true
         if overBody != wasOverBody { wasOverBody = overBody; onHover(overBody) }
         if suppressedUntilLeave {
             if !inside { suppressedUntilLeave = false }
@@ -80,20 +99,40 @@ final class HoverMonitor {
             guard overBody else { return }
             waitingForEntry = false
         }
-        let wasOpen = gate.isOpen
-        gate.update(pointerIsInside: inside, now: .now, dwell: dwell)
-        if gate.wantsSampling { startSampling() } else { sampler?.cancel(); sampler = nil }
-        if gate.isOpen != wasOpen { onChange(gate.isOpen) }
+        let previous = stage
+        if usesEdgeRecovery {
+            edgeGate.update(pointerInSensor: HoverRegion.contains(point, in: sensor),
+                            pointerOnLip: HoverRegion.contains(point, in: lip),
+                            pointerInQueueRegion: inside, now: .now)
+        } else {
+            gate.update(pointerIsInside: inside, now: .now)
+        }
+        if stage != previous { onChange(stage) }
     }
 
-    private func startSampling() {
-        guard sampler == nil else { return }
-        sampler = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(30))
-                guard !Task.isCancelled, let self else { return }
-                sample()
+    private var stage: EdgeHoverGate.Stage {
+        usesEdgeRecovery ? edgeGate.stage : (gate.isOpen ? .queue : .hidden)
+    }
+
+    private func updateSamplingInterval() {
+        // Idle polling is the fallback when mouse-moved callbacks never reach
+        // Kajo over system UI. Once a dwell starts, sample at the usual cadence.
+        let interval: TimeInterval = gate.wantsSampling || edgeGate.wantsSampling ? 0.03 : 0.1
+        guard samplingInterval != interval else { return }
+        sampler?.invalidate()
+        samplingInterval = interval
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] timer in
+            let isAlive = MainActor.assumeIsolated {
+                guard let self else { return false }
+                self.sample()
+                return true
             }
+            if !isAlive { timer.invalidate() }
         }
+        timer.tolerance = interval / 10
+        sampler = timer
+        // Keep sampling while AppKit is tracking menus as well as in its
+        // default run-loop mode. No tracking window or mouse capture is needed.
+        RunLoop.main.add(timer, forMode: .common)
     }
 }

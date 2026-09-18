@@ -124,15 +124,6 @@ struct HoverGateClosingTests {
 
 @Suite("Transient recovery hover")
 struct TransientHoverTests {
-    @Test func hiddenExternalSensorRequiresLongerDwell() {
-        var gate = HoverGate()
-        gate.update(pointerIsInside: true, now: start, dwell: 0.4)
-        gate.update(pointerIsInside: true, now: start.addingTimeInterval(0.25), dwell: 0.4)
-        #expect(!gate.isOpen)
-        gate.update(pointerIsInside: true, now: start.addingTimeInterval(0.41), dwell: 0.4)
-        #expect(gate.isOpen)
-    }
-
     @Test func manualOpeningUsesLeaveGraceOnceArmed() {
         var gate = HoverGate()
         gate.open()

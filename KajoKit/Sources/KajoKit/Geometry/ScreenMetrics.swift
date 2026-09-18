@@ -56,6 +56,18 @@ extension ScreenMetrics {
         notchFrame ?? CGRect(x: frame.midX - 90, y: frame.maxY - 6, width: 180, height: 6)
     }
 
+    /// A shallow, temporary edge lip. When the menu bar is hidden, retain the
+    /// usual 8 pt depth rather than shrinking the hover target to nothing.
+    public var recoveryLipFrame: CGRect {
+        let menuBarHeight = frame.maxY - visibleFrame.maxY
+        return edgeAttachedFrame(width: Self.housinglessIslandWidth,
+                                 height: (menuBarHeight > 0 ? menuBarHeight : 24) / 3)
+    }
+
+    public func edgeAttachedFrame(width: CGFloat, height: CGFloat) -> CGRect {
+        CGRect(x: frame.midX - width / 2, y: frame.maxY - height, width: width, height: height)
+    }
+
     /// External bodies settle below the visible menu bar, while their animation
     /// starts at the physical edge. An auto-hidden menu bar leaves an 8 pt gap.
     public func transientBodyFrame(width: CGFloat, height: CGFloat) -> CGRect {

@@ -3,7 +3,7 @@ import Foundation
 /// Automatic delivery is independent of the reducer and the durable queue.
 /// All clocks are supplied by the owner, including animation completion time.
 public struct TransientPresentation: Equatable, Sendable {
-    public enum Phase: Sendable { case absent, entering, notifying, expanded, exiting }
+    public enum Phase: Sendable { case absent, entering, notifying, lip, expanded, exiting }
 
     /// Shared with the app's animation stages so readable holds start only
     /// after the slower entrance finishes. Does not scale holds or hover delays.
@@ -39,7 +39,7 @@ public struct TransientPresentation: Equatable, Sendable {
         now: Date,
         motionDuration: TimeInterval = Self.entranceDuration
     ) {
-        guard phase != .expanded else { return }
+        guard phase != .expanded && phase != .lip else { return }
         let eligible = snapshot.candidates.filter {
             preferences.enabled.contains($0.category) && $0.isEligible(at: now)
         }.sorted { a, b in
@@ -150,8 +150,15 @@ public struct TransientPresentation: Equatable, Sendable {
         queuedArrivals = []
     }
 
+    public mutating func showLip(now: Date) {
+        // Manual recovery owns the surface until it closes. Arrivals still
+        // update the domain queue, but never animate over the lip.
+        openQueue(now: now)
+        phase = .lip
+    }
+
     public mutating func closeQueue(now: Date) {
-        guard phase == .expanded else { return }
+        guard phase == .expanded || phase == .lip else { return }
         // Inspecting consumes the current notification, even if still pending.
         readableSince = nil
         retreat(now: now, capped: false)

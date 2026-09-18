@@ -201,6 +201,52 @@ struct ScreenMetricsRestingIslandTests {
 
 @Suite("Transient island geometry")
 struct TransientIslandGeometryTests {
+    @Test func pointerAtExactPhysicalTopEdgeCanRecoverTheIsland() {
+        for screen in [externalDisplay, sixteenInch] {
+            let point = CGPoint(x: screen.recoverySensor.midX, y: screen.frame.maxY)
+            #expect(HoverRegion.contains(point, in: screen.recoverySensor))
+        }
+    }
+
+    @Test func topEdgeDwellRevealsLipAndQueueOnOffsetDisplay() {
+        let screen = ScreenMetrics(frame: CGRect(x: -2000, y: -500, width: 2000, height: 1200),
+                                   visibleFrame: CGRect(x: -2000, y: -500, width: 2000, height: 1176))
+        let point = CGPoint(x: screen.frame.midX, y: screen.frame.maxY)
+        let now = Date(timeIntervalSince1970: 10_000)
+        var gate = EdgeHoverGate()
+        for (index, elapsed) in [0.0, 0.25, 0.401].enumerated() {
+            gate.update(pointerInSensor: HoverRegion.contains(point, in: screen.recoverySensor),
+                        pointerOnLip: HoverRegion.contains(point, in: screen.recoveryLipFrame),
+                        pointerInQueueRegion: false, now: now.addingTimeInterval(elapsed))
+            #expect(gate.stage == [.hidden, .lip, .queue][index])
+        }
+    }
+
+    @Test func hoverBoundaryDoesNotExtendIntoAnotherScreenOrEmptyRegion() {
+        let sensor = externalDisplay.recoverySensor
+        #expect(!HoverRegion.contains(CGPoint(x: sensor.midX, y: sensor.maxY + 0.1), in: sensor))
+        #expect(!HoverRegion.contains(CGPoint(x: sensor.maxX + 0.1, y: sensor.midY), in: sensor))
+        #expect(!HoverRegion.contains(.zero, in: .zero))
+    }
+
+    @Test func recoveryLipIsOneThirdOfMenuBarAndQueueGrowsFromSameEdge() {
+        let screen = ScreenMetrics(frame: CGRect(x: -2000, y: -500, width: 2000, height: 1200),
+                                   visibleFrame: CGRect(x: -2000, y: -500, width: 2000, height: 1176))
+        let lip = screen.recoveryLipFrame
+        #expect(lip == CGRect(x: -1090, y: 692, width: 180, height: 8))
+        #expect(lip.contains(CGPoint(x: screen.frame.midX, y: screen.frame.maxY - 1)))
+        let queue = screen.edgeAttachedFrame(width: 380, height: 250)
+        #expect(queue.maxY == lip.maxY)
+        #expect(queue.midX == lip.midX)
+        #expect(queue.minY < lip.minY)
+    }
+
+    @Test func recoveryLipRetainsDepthWithAutoHiddenMenuBar() {
+        let screen = ScreenMetrics(frame: externalDisplay.frame, visibleFrame: externalDisplay.frame)
+        #expect(screen.recoveryLipFrame.height == 8)
+        #expect(screen.recoveryLipFrame.maxY == screen.frame.maxY)
+    }
+
     @Test func externalCapsuleHasSeparateEdgeAndMenuBarAnchors() {
         let body = externalDisplay.transientBodyFrame(width: 280, height: 36)
         #expect(body.maxY == externalDisplay.visibleFrame.maxY - 8)

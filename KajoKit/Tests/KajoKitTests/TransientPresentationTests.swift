@@ -200,6 +200,42 @@ struct TransientPresentationTests {
         #expect(rig.state.items.count == 2)
     }
 
+    @Test func recoveryLipHoldsManualPresentationWhileArrivalsUpdateQueue() {
+        var rig = Rig()
+        rig.policy.showLip(now: rig.now)
+        rig.request()
+        rig.send(.turnCompleted, id: "done")
+        rig.advance(to: 10)
+        #expect(rig.policy.phase == .lip)
+        #expect(!rig.policy.needsClock)
+        #expect(rig.policy.holdDeadline == nil)
+        #expect(rig.state.items.count == 2)
+        rig.policy.openQueue(now: rig.now)
+        rig.advance(to: 100)
+        #expect(rig.policy.phase == .expanded)
+    }
+
+    @Test func leavingLipRetreatsWithoutReplayingArrivals() {
+        var rig = Rig()
+        rig.policy.showLip(now: rig.now)
+        rig.request()
+        rig.policy.closeQueue(now: rig.now)
+        #expect(rig.policy.phase == .exiting)
+        rig.advance(to: retreat + 0.01)
+        #expect(rig.policy.phase == .absent)
+        #expect(rig.state.items.first?.status == .pending)
+        rig.advance(to: 10)
+        #expect(rig.policy.phase == .absent)
+    }
+
+    @Test func displayCancellationClearsManualLip() {
+        var rig = Rig()
+        rig.policy.showLip(now: rig.now)
+        rig.policy.cancel()
+        #expect(rig.policy.phase == .absent)
+        #expect(!rig.policy.needsClock)
+    }
+
     @Test func arrivalDuringRetreatReversesBeforeAbsence() {
         var rig = Rig()
         rig.request()
