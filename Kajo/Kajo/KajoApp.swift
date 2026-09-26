@@ -21,15 +21,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var simulator = EventSimulator(store: store)
     private(set) lazy var island = IslandController(store: store, settings: settings)
     private var observationListener: ObservationListener?
+    private var claudeCodeIngest = ClaudeCodeIngest()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.start()
         island.start()
         let logger = Logger(subsystem: "com.lauri-ra.Kajo", category: "Observation")
-        let listener = ObservationListener { envelope in
-            // The next M2 slice will map envelopes into AgentEvents. Until
-            // then, exercise receipt without exposing or retaining payloads.
-            logger.debug("Received observation from \(envelope.provider.rawValue, privacy: .public)")
+        let listener = ObservationListener { [weak self] envelope in
+            // Stamped on arrival, since no payload carries a time of its own.
+            // The main queue keeps arrival order, which approval matching needs.
+            let receivedAt = Date.now
+            DispatchQueue.main.async {
+                self?.ingest(envelope, receivedAt: receivedAt)
+            }
         }
         do {
             try listener.start()
@@ -41,6 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         observationListener?.stop()
+    }
+
+    /// Codex envelopes produce no events until its ingest exists.
+    private func ingest(_ envelope: ObservationEnvelope, receivedAt: Date) {
+        store.apply(claudeCodeIngest.events(from: envelope, receivedAt: receivedAt))
     }
 }
 

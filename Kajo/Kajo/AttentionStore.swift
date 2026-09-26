@@ -67,9 +67,16 @@ final class AttentionStore {
     }
 
     func apply(_ event: AgentEvent) {
+        apply([event])
+    }
+
+    /// One observation can produce several events, such as resolving an approval
+    /// and completing the turn. Reducing them together refreshes the island once.
+    func apply(_ events: [AgentEvent]) {
+        guard !events.isEmpty else { return }
         let now = Date.now
         let previous = notifications
-        state = EventReducer.apply(event, to: state, now: now)
+        state = EventReducer.reduce(events, into: state, now: now)
         refresh(now: now, previous: previous)
     }
 
