@@ -12,7 +12,7 @@ let package = Package(
     targets: [
         .target(name: "KajoKit"),
         .target(name: "KajoIPC", dependencies: ["KajoKit"]),
-        .executableTarget(name: "KajoObserve", dependencies: ["KajoIPC"]),
+        .executableTarget(name: "KajoObserve", dependencies: ["KajoIPC", "KajoKit"]),
         .testTarget(name: "KajoKitTests", dependencies: ["KajoKit"]),
         .testTarget(name: "KajoIPCTests", dependencies: ["KajoIPC"]),
     ]

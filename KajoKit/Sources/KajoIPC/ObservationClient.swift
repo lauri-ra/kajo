@@ -15,8 +15,11 @@ public enum ObservationClient {
 
     /// Used by the local CLI. Its deadline includes reading stdin, so a pipe
     /// whose writer stays open cannot hold the invoking process indefinitely.
+    /// When `provider` is supplied, stdin is wrapped as that provider's raw hook
+    /// payload; otherwise stdin must already be a complete `ObservationEnvelope`.
     @discardableResult
-    public static func forwardStandardInput(socketPath: String = ObservationEndpoint.defaultSocketPath) -> Bool {
+    public static func forwardStandardInput(provider: AgentProvider? = nil,
+                                            socketPath: String = ObservationEndpoint.defaultSocketPath) -> Bool {
         let deadline = IODeadline(timeout: ObservationLimits.clientTimeout)
         var data = Data()
         var chunk = [UInt8](repeating: 0, count: 8192)
@@ -27,13 +30,24 @@ public enum ObservationClient {
                 return false
             }
             if count == 0 {
-                guard (try? ObservationEnvelope.decode(data)) != nil else { return false }
-                return send(data, socketPath: socketPath, deadline: deadline)
+                guard let message = prepareMessage(data, provider: provider) else { return false }
+                return send(message, socketPath: socketPath, deadline: deadline)
             }
             guard data.count + count <= ObservationEnvelope.maximumMessageBytes else { return false }
             data.append(contentsOf: chunk.prefix(count))
         }
         return false
+    }
+
+    private static func prepareMessage(_ data: Data, provider: AgentProvider?) -> Data? {
+        if let provider {
+            guard !data.isEmpty,
+                  let payload = try? JSONDecoder().decode(JSONValue.self, from: data)
+            else { return nil }
+            return try? ObservationEnvelope(provider: provider, payload: payload).encoded()
+        }
+        guard (try? ObservationEnvelope.decode(data)) != nil else { return nil }
+        return data
     }
 
     private static func send(_ data: Data, socketPath: String, deadline: IODeadline) -> Bool {
