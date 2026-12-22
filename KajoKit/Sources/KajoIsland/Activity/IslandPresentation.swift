@@ -124,6 +124,9 @@ extension IslandPresentation {
         if shownAlert?.id == id { endAlert(now: now) }
     }
 
+    /// Whether the activity's alert is showing or waiting to.
+    public func hasAlert(from id: ActivityID) -> Bool { shownAlert?.id == id || waiting[id] != nil }
+
     /// Pass nil when the content is no longer relevant.
     public mutating func setOngoing(_ value: OngoingContent?, for id: ActivityID, now: Date) {
         advance(to: now)

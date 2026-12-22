@@ -12,7 +12,7 @@ import SwiftUI
 /// The numbers live beside the view rather than in `ScreenMetrics` because they
 /// are typography, not screen geometry — change a font size here and these must
 /// change with it.
-struct ExpandedIslandMetrics {
+struct AgentQueueMetrics {
 
     static let width: CGFloat = 380
     static let rowHeight: CGFloat = 34
@@ -50,17 +50,17 @@ struct ExpandedIslandMetrics {
 /// This is the first surface allowed to show provider text — a tool's arguments,
 /// an agent's own summary — so it is also the first place a line limit is
 /// load-bearing rather than cosmetic.
-struct ExpandedIsland: View {
+struct AgentQueueView: View {
 
     let queue: ExpandedQueue
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ExpandedIslandMetrics.sectionSpacing) {
+        VStack(alignment: .leading, spacing: AgentQueueMetrics.sectionSpacing) {
             if queue.sections.isEmpty {
                 Text(queue.newItemCount > 0 ? "Queue updated" : "Nothing waiting")
                     .font(.system(size: 11))
                     .foregroundStyle(Color.white.opacity(0.45))
-                    .frame(height: ExpandedIslandMetrics.placeholderHeight)
+                    .frame(height: AgentQueueMetrics.placeholderHeight)
             } else {
                 ForEach(queue.sections) { section in
                     sectionView(section)
@@ -74,11 +74,11 @@ struct ExpandedIsland: View {
                     .font(.system(size: 10))
                     .foregroundStyle(Color.white.opacity(0.55))
                     .lineLimit(1)
-                    .frame(height: ExpandedIslandMetrics.updateNoticeHeight, alignment: .leading)
+                    .frame(height: AgentQueueMetrics.updateNoticeHeight, alignment: .leading)
             }
         }
-        .padding(.horizontal, ExpandedIslandMetrics.horizontalPadding)
-        .padding(.vertical, ExpandedIslandMetrics.verticalPadding)
+        .padding(.horizontal, AgentQueueMetrics.horizontalPadding)
+        .padding(.vertical, AgentQueueMetrics.verticalPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -89,7 +89,7 @@ struct ExpandedIsland: View {
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(0.35))
                 .textCase(.uppercase)
-                .frame(height: ExpandedIslandMetrics.headerHeight, alignment: .leading)
+                .frame(height: AgentQueueMetrics.headerHeight, alignment: .leading)
 
             ForEach(section.rows) { row in
                 switch row {
@@ -132,7 +132,7 @@ private struct RemovedRow: View {
 
             Spacer(minLength: 4)
         }
-        .frame(height: ExpandedIslandMetrics.rowHeight)
+        .frame(height: AgentQueueMetrics.rowHeight)
     }
 }
 
@@ -179,7 +179,7 @@ private struct AttentionRowView: View {
                 .lineLimit(1)
                 .fixedSize()
         }
-        .frame(height: ExpandedIslandMetrics.rowHeight)
+        .frame(height: AgentQueueMetrics.rowHeight)
     }
 
     private var tint: Color {
@@ -246,7 +246,7 @@ private struct BackgroundRow: View {
                 .lineLimit(1)
                 .fixedSize()
         }
-        .frame(height: ExpandedIslandMetrics.rowHeight)
+        .frame(height: AgentQueueMetrics.rowHeight)
     }
 
     /// The honest phase, in the plainest word for it. `unknown` is said out loud

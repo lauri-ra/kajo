@@ -1,15 +1,24 @@
 import Foundation
+import KajoAgents
+import KajoIsland
 import Testing
-@testable import KajoAgents
 
-private let entrance = TransientPresentation.entranceDuration
-private let retreat = TransientPresentation.retreatDuration
+private let entrance = IslandMotion.standard.entrance
+private let retreat = IslandMotion.standard.retreat
 private let origin = Date(timeIntervalSince1970: 10_000)
 private let sessionID = AgentSessionID(provider: .claudeCode, providerSessionID: "transient")
+private let agents = ActivityID(rawValue: "agents")
 
+/// Agent events all the way to the island, wired the way the app does it.
 private struct Rig {
     var state = AgentState()
-    var policy = TransientPresentation()
+    var nominator = AgentAlertNominator()
+    var island = {
+        var island = IslandPresentation()
+        island.setExpanded(ExpandedContent(size: .zero, hasContent: true, expandsWhenIdle: true), for: agents, now: origin)
+        return island
+    }()
+    var alert: AgentAlert?
     var preferences = NotificationPreferences.defaults
     var time: TimeInterval = 0
     var now: Date { origin.addingTimeInterval(time) }
@@ -21,7 +30,7 @@ private struct Rig {
         state = EventReducer.apply(AgentEvent(sessionID: sessionID, kind: kind, occurredAt: now,
             turnID: id, toolCallID: id, project: ProjectIdentity(workingDirectory: "/work/project"),
             activity: activity, attention: attention), to: state, now: now)
-        policy.update(snapshot: snapshot, arrivals: snapshot.arrivals(since: before), preferences: preferences, now: now)
+        refresh(arrivals: snapshot.arrivals(since: before))
     }
 
     mutating func request(_ kind: AttentionKind = .approval, id: String = "one",
@@ -32,65 +41,87 @@ private struct Rig {
 
     mutating func advance(to time: TimeInterval) {
         self.time = time
-        policy.update(snapshot: snapshot, preferences: preferences, now: now)
+        refresh()
+    }
+
+    mutating func refresh(arrivals: Set<String> = []) {
+        island.advance(to: now)
+        switch nominator.update(snapshot: snapshot, arrivals: arrivals, preferences: preferences,
+                                isLive: island.hasAlert(from: agents), now: now) {
+        case .arrive(let next):
+            alert = next
+            island.arrive(Self.islandAlert(next), from: agents, now: now)
+        case .update(let next):
+            alert = next
+            island.update(Self.islandAlert(next), from: agents, now: now)
+        case .withdraw:
+            island.withdrawAlert(from: agents, now: now)
+        case nil:
+            break
+        }
+    }
+
+    private static func islandAlert(_ alert: AgentAlert) -> IslandAlert {
+        IslandAlert(id: alert.id, urgency: alert.isUrgent ? .urgent : .passive, rank: alert.rank,
+                    hold: alert.hold, expiresAt: alert.expiresAt, layout: .belowNotch(width: 280, height: 24))
     }
 }
 
-@Suite("Transient notification delivery")
-struct TransientPresentationTests {
+@Suite("Agent alerts on the island")
+struct AgentAlertTests {
     @Test func idleActivityInferredAndRefreshStayAbsent() {
         var rig = Rig()
         rig.send(.sessionStarted)
         rig.send(.activityStarted, activity: .init(label: "testing", startedAt: rig.now))
         rig.request(.problem, confidence: .inferred)
         rig.advance(to: 30)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
         #expect(!PriorityResolver.buckets(items: rig.state.items, sessions: rig.state.sessions, now: rig.now).isEmpty)
     }
 
     @Test func holdStartsAfterEntranceAndRetreatPreservesPendingItem() {
         var rig = Rig()
         rig.request()
-        #expect(rig.policy.phase == .entering)
-        #expect(rig.policy.holdDeadline == nil)
+        #expect(rig.island.phase == .entering)
+        #expect(rig.island.holdDeadline == nil)
         rig.advance(to: entrance)
-        #expect(rig.policy.phase == .notifying)
-        #expect(rig.policy.holdDeadline == origin.addingTimeInterval(5 + entrance))
+        #expect(rig.island.phase == .compact)
+        #expect(rig.island.holdDeadline == origin.addingTimeInterval(5 + entrance))
         rig.advance(to: 5 + entrance + 0.01)
-        #expect(rig.policy.phase == .exiting)
+        #expect(rig.island.phase == .exiting)
         rig.advance(to: 5 + entrance + retreat + 0.02)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
         #expect(rig.state.items.first?.status == .pending)
         rig.advance(to: 50)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
     }
 
     @Test func duplicateAndLowerPriorityArrivalDoNotExtendHold() {
         var rig = Rig()
         rig.request()
         rig.advance(to: entrance)
-        let deadline = rig.policy.holdDeadline
+        let deadline = rig.island.holdDeadline
         rig.time = 1
         rig.request()
         rig.request(.input, id: "two")
-        #expect(rig.policy.holdDeadline == deadline)
-        #expect(rig.policy.headline == .attention(headline: "project needs approval", overflow: 1, confidence: .providerConfirmed))
+        #expect(rig.island.holdDeadline == deadline)
+        #expect(rig.alert?.headline == .attention(headline: "project needs approval", overflow: 1, confidence: .providerConfirmed))
     }
 
     @Test func secondIdenticalCompletionIsAnArrivalButBurstDoesNotExtend() {
         var rig = Rig()
         rig.send(.turnCompleted)
         rig.advance(to: entrance)
-        let firstHeadline = rig.policy.headline
+        let firstHeadline = rig.alert?.headline
         rig.time = 1
         rig.send(.turnCompleted, id: "two")
-        #expect(rig.policy.headline == firstHeadline)
-        #expect(rig.policy.holdDeadline == origin.addingTimeInterval(3 + entrance))
+        #expect(rig.alert?.headline == firstHeadline)
+        #expect(rig.island.holdDeadline == origin.addingTimeInterval(3 + entrance))
         rig.advance(to: 4)
         rig.advance(to: 4.4)
         rig.send(.turnCompleted, id: "three")
-        #expect(rig.policy.phase == .entering)
-        #expect(rig.policy.headline == firstHeadline)
+        #expect(rig.island.phase == .entering)
+        #expect(rig.alert?.headline == firstHeadline)
     }
 
     @Test func blockedCompletionIsConsumedEvenWhenBlockerResolves() {
@@ -99,9 +130,9 @@ struct TransientPresentationTests {
         rig.advance(to: entrance)
         rig.send(.turnCompleted, id: "finished")
         rig.send(.attentionResolved)
-        #expect(rig.policy.phase == .exiting)
+        #expect(rig.island.phase == .exiting)
         rig.advance(to: 1)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
         #expect(rig.state.items.contains { $0.kind == .readyForReview && $0.status == .pending })
     }
 
@@ -111,7 +142,7 @@ struct TransientPresentationTests {
         rig.advance(to: 6)
         rig.advance(to: 7)
         rig.send(.turnCompleted, id: "done")
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
     }
 
     @Test func higherPriorityPreemptionGetsItsHoldWithoutEntrance() {
@@ -120,9 +151,9 @@ struct TransientPresentationTests {
         rig.advance(to: entrance)
         rig.time = 2
         rig.request(id: "approval")
-        #expect(rig.policy.phase == .notifying)
-        #expect(rig.policy.leader?.category == .approval)
-        #expect(rig.policy.holdDeadline == origin.addingTimeInterval(7))
+        #expect(rig.island.phase == .compact)
+        #expect(rig.alert?.category == .approval)
+        #expect(rig.island.holdDeadline == origin.addingTimeInterval(7))
     }
 
     @Test func resolvingLeaderUpdatesWithinExistingHold() {
@@ -132,8 +163,8 @@ struct TransientPresentationTests {
         rig.advance(to: entrance)
         rig.time = 1
         rig.send(.attentionResolved)
-        #expect(rig.policy.leader?.category == .input)
-        #expect(rig.policy.holdDeadline == origin.addingTimeInterval(5 + entrance))
+        #expect(rig.alert?.category == .input)
+        #expect(rig.island.holdDeadline == origin.addingTimeInterval(5 + entrance))
     }
 
     @Test func preemptedCompletionDoesNotReturnAfterApprovalResolves() {
@@ -144,7 +175,7 @@ struct TransientPresentationTests {
         rig.request(id: "approval")
         rig.time = 2
         rig.send(.attentionResolved, id: "approval")
-        #expect(rig.policy.phase == .exiting)
+        #expect(rig.island.phase == .exiting)
     }
 
     @Test func mutingDuringQuietIntervalConsumesQueuedArrivals() {
@@ -162,7 +193,7 @@ struct TransientPresentationTests {
         rig.advance(to: 11)
         rig.preferences = .defaults
         rig.advance(to: 13)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
     }
 
     @Test func expiryWithoutNewEventRetreats() {
@@ -170,7 +201,7 @@ struct TransientPresentationTests {
         rig.request(expiresIn: 1)
         rig.advance(to: entrance)
         rig.advance(to: 1)
-        #expect(rig.policy.phase == .exiting)
+        #expect(rig.island.phase == .exiting)
         #expect(rig.state.items.first?.status == .pending)
     }
 
@@ -178,62 +209,62 @@ struct TransientPresentationTests {
         var rig = Rig()
         rig.request()
         rig.advance(to: entrance)
-        rig.policy.setHovered(true, now: origin.addingTimeInterval(1))
+        rig.island.setHovered(true, now: origin.addingTimeInterval(1))
         rig.advance(to: 10)
-        #expect(rig.policy.phase == .notifying)
-        rig.policy.setHovered(false, now: origin.addingTimeInterval(10))
-        #expect(rig.policy.holdDeadline == origin.addingTimeInterval(14 + entrance))
+        #expect(rig.island.phase == .compact)
+        rig.island.setHovered(false, now: origin.addingTimeInterval(10))
+        #expect(rig.island.holdDeadline == origin.addingTimeInterval(14 + entrance))
         rig.advance(to: 14 + entrance + 0.01)
-        #expect(rig.policy.phase == .exiting)
+        #expect(rig.island.phase == .exiting)
     }
 
     @Test func openQueueNeverTimesOutOrReplaysInspectedArrivals() {
         var rig = Rig()
         rig.request()
-        rig.policy.openQueue(now: rig.now)
+        rig.island.expand(agents, now: rig.now)
         rig.send(.turnCompleted, id: "done")
         rig.advance(to: 100)
-        #expect(rig.policy.phase == .expanded)
-        rig.policy.closeQueue(now: rig.now)
+        #expect(rig.island.phase == .expanded)
+        rig.island.close(now: rig.now)
         rig.advance(to: 101)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
         #expect(rig.state.items.count == 2)
     }
 
     @Test func recoveryLipHoldsManualPresentationWhileArrivalsUpdateQueue() {
         var rig = Rig()
-        rig.policy.showLip(now: rig.now)
+        rig.island.showLip(now: rig.now)
         rig.request()
         rig.send(.turnCompleted, id: "done")
         rig.advance(to: 10)
-        #expect(rig.policy.phase == .lip)
-        #expect(!rig.policy.needsClock)
-        #expect(rig.policy.holdDeadline == nil)
+        #expect(rig.island.phase == .lip)
+        #expect(rig.island.nextDeadline(after: rig.now) == nil)
+        #expect(rig.island.holdDeadline == nil)
         #expect(rig.state.items.count == 2)
-        rig.policy.openQueue(now: rig.now)
+        rig.island.expand(agents, now: rig.now)
         rig.advance(to: 100)
-        #expect(rig.policy.phase == .expanded)
+        #expect(rig.island.phase == .expanded)
     }
 
     @Test func leavingLipRetreatsWithoutReplayingArrivals() {
         var rig = Rig()
-        rig.policy.showLip(now: rig.now)
+        rig.island.showLip(now: rig.now)
         rig.request()
-        rig.policy.closeQueue(now: rig.now)
-        #expect(rig.policy.phase == .exiting)
+        rig.island.close(now: rig.now)
+        #expect(rig.island.phase == .exiting)
         rig.advance(to: retreat + 0.01)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
         #expect(rig.state.items.first?.status == .pending)
         rig.advance(to: 10)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
     }
 
     @Test func displayCancellationClearsManualLip() {
         var rig = Rig()
-        rig.policy.showLip(now: rig.now)
-        rig.policy.cancel()
-        #expect(rig.policy.phase == .absent)
-        #expect(!rig.policy.needsClock)
+        rig.island.showLip(now: rig.now)
+        rig.island.cancel(now: rig.now)
+        #expect(rig.island.phase == .absent)
+        #expect(rig.island.nextDeadline(after: rig.now) == nil)
     }
 
     @Test func arrivalDuringRetreatReversesBeforeAbsence() {
@@ -243,9 +274,9 @@ struct TransientPresentationTests {
         rig.advance(to: 5 + entrance + 0.01)
         rig.time = 5 + entrance + 0.04
         rig.request(.input, id: "two")
-        #expect(rig.policy.phase == .entering)
+        #expect(rig.island.phase == .entering)
         rig.advance(to: 5 + 2 * entrance + 0.05)
-        #expect(rig.policy.holdDeadline == origin.addingTimeInterval(10 + entrance))
+        #expect(rig.island.holdDeadline == origin.addingTimeInterval(10 + entrance))
     }
 
     @Test func continuousCapRetreatsThenCoalescesQuietInterval() {
@@ -257,23 +288,23 @@ struct TransientPresentationTests {
         rig.request(.input, id: "two")
         rig.advance(to: 5 + 2 * entrance + 0.05)
         rig.advance(to: 10 + entrance + 0.01)
-        #expect(rig.policy.phase == .exiting)
+        #expect(rig.island.phase == .exiting)
         rig.time = 10 + entrance + 0.04
         rig.request(id: "urgent")
-        #expect(rig.policy.phase == .exiting)
+        #expect(rig.island.phase == .exiting)
         rig.advance(to: 10 + entrance + retreat + 0.02)
-        #expect(rig.policy.phase == .absent)
-        rig.advance(to: 10 + entrance + retreat + TransientPresentation.quietDuration + 0.02)
-        #expect(rig.policy.phase == .entering)
-        #expect(rig.policy.leader?.category == .approval)
+        #expect(rig.island.phase == .absent)
+        rig.advance(to: 10 + entrance + retreat + IslandPresentation.quietDuration + 0.02)
+        #expect(rig.island.phase == .entering)
+        #expect(rig.alert?.category == .approval)
     }
 
     @Test func cancellationDoesNotReplayOldData() {
         var rig = Rig()
         rig.request()
-        rig.policy.cancel()
+        rig.island.cancel(now: rig.now)
         rig.advance(to: 1)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
     }
 }
 
@@ -283,13 +314,13 @@ struct NotificationPreferencesTests {
         var rig = Rig()
         rig.preferences.enabled = [.completion]
         rig.request()
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
         rig.send(.turnCompleted)
         rig.advance(to: entrance)
         rig.time = 1
         rig.request(id: "second")
-        #expect(rig.policy.leader?.category == .completion)
-        #expect(rig.policy.holdDeadline == origin.addingTimeInterval(3 + entrance))
+        #expect(rig.alert?.category == .completion)
+        #expect(rig.island.holdDeadline == origin.addingTimeInterval(3 + entrance))
         #expect(rig.state.items.count == 3)
     }
 
@@ -300,7 +331,7 @@ struct NotificationPreferencesTests {
         rig.advance(to: entrance)
         rig.time = 1
         rig.send(.turnCompleted)
-        #expect(rig.policy.leader?.category == .completion)
+        #expect(rig.alert?.category == .completion)
         let buckets = PriorityResolver.buckets(items: rig.state.items, sessions: rig.state.sessions, now: rig.now)
         #expect(buckets.first?.kind == .needsYou)
         #expect(PriorityResolver.collapsed(items: rig.state.items, sessions: rig.state.sessions, now: rig.now)
@@ -313,14 +344,14 @@ struct NotificationPreferencesTests {
         rig.request()
         rig.preferences = .defaults
         rig.advance(to: 1)
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
         rig.request(id: "new")
         rig.advance(to: 1 + entrance)
-        let deadline = rig.policy.holdDeadline
+        let deadline = rig.island.holdDeadline
         rig.preferences.duration = 30
         rig.preferences.order.reverse()
         rig.advance(to: 2)
-        #expect(rig.policy.holdDeadline == deadline)
+        #expect(rig.island.holdDeadline == deadline)
     }
 
     @Test func overridesAreReadableDurationAndAllMutedRetainsManualQueue() {
@@ -328,11 +359,11 @@ struct NotificationPreferencesTests {
         rig.preferences.overrides[.approval] = 15
         rig.request()
         rig.advance(to: entrance)
-        #expect(rig.policy.holdDeadline == origin.addingTimeInterval(15 + entrance))
-        rig.policy.openQueue(now: rig.now)
+        #expect(rig.island.holdDeadline == origin.addingTimeInterval(15 + entrance))
+        rig.island.expand(agents, now: rig.now)
         rig.preferences.enabled = []
         rig.advance(to: 100)
-        #expect(rig.policy.phase == .expanded)
+        #expect(rig.island.phase == .expanded)
         #expect(rig.state.items.count == 1)
     }
 
@@ -344,9 +375,9 @@ struct NotificationPreferencesTests {
         rig.advance(to: 6)
         rig.advance(to: 7)
         rig.send(.activityStarted, activity: .init(label: "tests", startedAt: rig.now))
-        #expect(rig.policy.phase == .absent)
+        #expect(rig.island.phase == .absent)
         rig.send(.activityStarted, activity: .init(label: "build", startedAt: rig.now))
-        #expect(rig.policy.phase == .entering)
+        #expect(rig.island.phase == .entering)
     }
 
     @Test func settingsRoundTripAndCorruptionFallback() throws {

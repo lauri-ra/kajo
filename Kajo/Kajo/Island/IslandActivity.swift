@@ -1,0 +1,32 @@
+import KajoIsland
+import SwiftUI
+
+/// What a feature provides to appear on the island. The feature sends its
+/// alerts and content through `IslandController.change`; the island asks back
+/// only for views, and tells it when its expanded view opens or closes.
+protocol IslandActivity: AnyObject {
+    var id: ActivityID { get }
+
+    /// Changes whenever a view would look different, so the island can skip
+    /// redrawing. The views themselves cannot be compared.
+    var revision: Int { get }
+
+    /// The widest this activity ever expands. Zero if it does not.
+    var expandedWidth: CGFloat { get }
+
+    func compactView(for content: IslandPresentation.Content) -> AnyView
+    func expandedView() -> AnyView
+    func expandedViewDidChange(isOpen: Bool, now: Date)
+}
+
+/// One activity's view with enough identity to tell whether it changed.
+struct IslandSlot: Equatable {
+    var activity: ActivityID?
+    var revision = 0
+    var width: CGFloat = 0
+    var view = AnyView(EmptyView())
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.activity == b.activity && a.revision == b.revision && a.width == b.width
+    }
+}

@@ -1,42 +1,41 @@
 import AppKit
-import KajoAgents
 import KajoIsland
 import SwiftUI
 
+/// Owns the window and carries out what `IslandPresentation` decides. It knows
+/// activities only by identifier and never what they are about.
 final class IslandController {
     private let displays: DisplaySelection
-    private let store: AttentionStore
-    private let settings: NotificationSettings
+    private let activities: [any IslandActivity]
+    private var presentation = IslandPresentation()
+
     private var panel: NotchPanel?
     private let container = PassthroughContainerView()
-    private let island: NSHostingView<IslandView>
+    private let island = NSHostingView(rootView: IslandView())
     private var hover: HoverMonitor?
-    private var queue = ExpandedQueue()
-    private var presentation = TransientPresentation()
     private var metrics: ScreenMetrics?
-    private var ticker: Task<Void, Never>?
-    private var motion = IslandMotion.standard
-    /// A manual external recovery grows from the edge through lip, queue, and
-    /// retreat. Automatic notifications continue to use the detached capsule.
-    private var recoveringFromEdge = false
+    private var wake: Task<Void, Never>?
 
-    init(store: AttentionStore, settings: NotificationSettings, displays: DisplaySelection) {
-        self.store = store
-        self.settings = settings
+    /// Set when the lip opened this appearance, which then stays attached to
+    /// the edge. Alerts use the detached capsule.
+    private var growsFromEdge = false
+
+    // Kept after they close, so there is something to fade out.
+    private var lastContent: IslandPresentation.Content?
+    private var lastExpanded: ActivityID?
+    private var drawnRevision = -1
+
+    init(displays: DisplaySelection, activities: [any IslandActivity]) {
         self.displays = displays
-        island = NSHostingView(rootView: IslandView(
-            state: .idle, queue: ExpandedQueue(), bodyWidth: 36, bodyHeight: 36,
-            topInset: 0, offset: -56, edgeAttached: false, visible: false,
-            contentVisible: false, reduceMotion: false
-        ))
+        self.activities = activities
         hover = HoverMonitor(onChange: { [weak self] stage in
             self?.setHoverStage(stage)
         }, onHover: { [weak self] inside in
-            self?.presentation.setHovered(inside, now: .now)
+            self?.change { $0.setHovered(inside, now: $1) }
         }, onOutsideClick: { [weak self] in
-            guard let self, self.queue.isExpanded || self.presentation.phase == .lip else { return }
-            self.hover?.reset()
-            self.setExpanded(false)
+            guard let self, [.expanded, .lip].contains(presentation.phase) else { return }
+            hover?.reset()
+            change { $0.close(now: $1) }
         })
     }
 
@@ -48,49 +47,62 @@ final class IslandController {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displayConfigurationChanged),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         container.addSubview(island)
-        store.onChange = { [weak self] snapshot, arrivals, now in
-            self?.update(snapshot: snapshot, arrivals: arrivals, now: now)
-        }
-        settings.onChange = { [weak self] in self?.tick() }
         displays.onChange = { [weak self] in self?.displayConfigurationChanged() }
         displayConfigurationChanged()
         hover?.start()
     }
 
-    func showQueue() {
-        setExpanded(true)
-        hover?.openFromMenu()
+    /// Opens an activity on request, such as from the menu.
+    func expand(_ id: ActivityID) {
+        change { $0.expand(id, now: $1) }
+        if presentation.phase == .expanded { hover?.openFromMenu() }
+    }
+
+    /// The one way to change what the island shows. Group related changes in a
+    /// single call so they are drawn once.
+    func change(now: Date = .now, _ edit: (inout IslandPresentation) -> Void) {
+        change(now: now) { presentation, _ in edit(&presentation) }
+    }
+
+    private func change(now: Date = .now, _ edit: (inout IslandPresentation, Date) -> Void) {
+        let before = presentation
+        edit(&presentation, now)
+        presentation.advance(to: now)
+        guard presentation != before || revision != drawnRevision else { return }
+        apply(from: before, now: now)
+    }
+
+    private func apply(from before: IslandPresentation, now: Date) {
+        let phase = presentation.phase
+        if [.absent, .entering, .compact].contains(phase) { growsFromEdge = false }
+
+        // Freeze the menu-bar position for as long as something is showing.
+        let opened = phase == .expanded && ![.expanded, .lip].contains(before.phase)
+        if opened || (before.phase == .absent && phase == .entering) { metrics = displays.metrics }
+
+        let old = before.expansion?.activity, new = presentation.expansion?.activity
+        if old != new {
+            if let old { activity(old)?.expandedViewDidChange(isOpen: false, now: now) }
+            if let new { activity(new)?.expandedViewDidChange(isOpen: true, now: now) }
+        }
+        draw(now: now)
+        scheduleWake(after: now)
     }
 
     private func setHoverStage(_ stage: EdgeHoverGate.Stage) {
         switch stage {
-        case .hidden: setExpanded(false)
-        case .expanded: setExpanded(true)
+        case .hidden:
+            change { $0.close(now: $1) }
+        case .expanded:
+            guard let target = presentation.hoverTarget else { return }
+            change { $0.expand(target, now: $1) }
         case .lip:
             guard metrics?.hasNotch == false else { return }
-            recoveringFromEdge = true
             metrics = displays.metrics
-            presentation.showLip(now: .now)
-            layOut(now: .now)
-            scheduleClock()
+            growsFromEdge = true
+            change { $0.showLip(now: $1) }
+            if presentation.phase != .lip { growsFromEdge = false }
         }
-    }
-
-    private func setExpanded(_ expanded: Bool) {
-        guard expanded != queue.isExpanded || (!expanded && presentation.phase == .lip) else { return }
-        let now = Date.now
-        if expanded {
-            // Freeze the menu-bar anchor for this interaction.
-            if presentation.phase != .lip {
-                metrics = displays.metrics
-            }
-            presentation.openQueue(now: now)
-        } else {
-            presentation.closeQueue(now: now)
-        }
-        queue.update(buckets: store.buckets, isExpanded: expanded)
-        layOut(now: now)
-        scheduleClock()
     }
 
     @objc private func displayConfigurationChanged(_ notification: Notification? = nil) {
@@ -104,71 +116,71 @@ final class IslandController {
            metrics.frame == nextMetrics.frame, metrics.notchFrame == nextMetrics.notchFrame {
             if presentation.phase == .absent {
                 self.metrics = nextMetrics
-                layOut(now: .now)
+                draw(now: .now)
             }
             return
         }
-        presentation.cancel()
-        recoveringFromEdge = false
         hover?.reset()
-        queue.update(buckets: store.buckets, isExpanded: false)
         metrics = nextMetrics
-        motion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .reduced : .standard
-        layOut(now: .now)
-        scheduleClock()
+        let before = presentation, now = Date.now
+        presentation.apply(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .reduced : .standard)
+        presentation.cancel(now: now)
+        apply(from: before, now: now)
     }
 
-    private func tick() { update(snapshot: store.notifications, arrivals: [], now: .now) }
-
-    private func update(snapshot: NotificationSnapshot, arrivals: Set<String>, now: Date) {
-        let oldPhase = presentation.phase
-        presentation.update(snapshot: snapshot, arrivals: arrivals, preferences: settings.preferences,
-                            now: now, motionDuration: motion.entrance)
-        if presentation.phase == .entering || presentation.phase == .absent { recoveringFromEdge = false }
-        if oldPhase == .absent && presentation.phase == .entering {
-            metrics = displays.metrics
-        }
-        queue.update(buckets: store.buckets, isExpanded: presentation.phase == .expanded)
-        layOut(now: now)
-        scheduleClock()
-    }
-
-    private func scheduleClock() {
-        guard presentation.needsClock else { ticker?.cancel(); ticker = nil; return }
-        guard ticker == nil else { return }
-        ticker = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(20))
-                guard !Task.isCancelled, let self else { return }
-                tick()
-            }
+    /// Sleeps until something is due instead of polling. Settled content is due
+    /// for nothing, so it costs nothing.
+    private func scheduleWake(after now: Date) {
+        wake?.cancel()
+        guard let deadline = presentation.nextDeadline(after: now) else { wake = nil; return }
+        wake = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0.001, deadline.timeIntervalSinceNow)), tolerance: .milliseconds(5))
+            guard !Task.isCancelled, let self else { return }
+            let before = presentation, now = Date.now
+            presentation.advance(to: now)
+            apply(from: before, now: now)
         }
     }
+}
 
-    private func layOut(now: Date) {
+// MARK: - Drawing
+
+private extension IslandController {
+
+    var revision: Int { activities.reduce(0) { $0 + $1.revision } }
+
+    func activity(_ id: ActivityID) -> (any IslandActivity)? { activities.first { $0.id == id } }
+
+    func draw(now: Date) {
+        drawnRevision = revision
         guard let metrics else {
             panel?.orderOut(nil)
             container.interactiveRects = []
             hover?.updateRegions([], body: nil, usesEdgeRecovery: false)
             return
         }
+        if let content = presentation.content { lastContent = content }
+        if let open = presentation.expansion?.activity { lastExpanded = open }
+
         let layout = IslandLayout(
             on: metrics,
-            phase: IslandPresentation.Phase(presentation.phase),
+            phase: presentation.phase,
             elapsed: now.timeIntervalSince(presentation.phaseStartedAt ?? now),
-            motion: motion,
-            expandedSize: CGSize(width: ExpandedIslandMetrics.width, height: ExpandedIslandMetrics.drop(for: queue)),
-            maxExpandedWidth: ExpandedIslandMetrics.width,
-            growsFromEdge: recoveringFromEdge
+            motion: presentation.motion,
+            compact: presentation.content?.layout,
+            expandedSize: presentation.expansion?.content.size ?? .zero,
+            maxExpandedWidth: activities.map(\.expandedWidth).max() ?? 0,
+            growsFromEdge: growsFromEdge
         )
         let panel = existingPanel(framedTo: metrics.frame)
         container.frame = CGRect(origin: .zero, size: metrics.frame.size)
         if island.frame != layout.stage { island.frame = layout.stage }
         let view = IslandView(
-            state: presentation.headline, queue: queue,
-            bodyWidth: layout.bodySize.width, bodyHeight: layout.bodySize.height,
-            topInset: layout.topInset, offset: layout.offset, edgeAttached: layout.isEdgeAttached,
-            visible: layout.isVisible, contentVisible: layout.isContentVisible, reduceMotion: motion.isReduced
+            layout: layout,
+            isExpanded: presentation.phase == .expanded,
+            reduceMotion: presentation.motion.isReduced,
+            compact: compactSlot,
+            expanded: expandedSlot
         )
         if island.rootView != view { island.rootView = view }
 
@@ -179,7 +191,22 @@ final class IslandController {
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
-    private func existingPanel(framedTo frame: CGRect) -> NotchPanel {
+    var compactSlot: IslandSlot {
+        guard let content = lastContent, let activity = activity(content.activity) else { return IslandSlot() }
+        return IslandSlot(activity: activity.id, revision: activity.revision, width: 0,
+                          view: activity.compactView(for: content))
+    }
+
+    /// Before anything opens, holds what hovering would open, so its rows are
+    /// laid out before the shape grows around them.
+    var expandedSlot: IslandSlot {
+        guard let id = presentation.expansion?.activity ?? lastExpanded ?? presentation.hoverTarget,
+              let activity = activity(id) else { return IslandSlot() }
+        return IslandSlot(activity: id, revision: activity.revision, width: activity.expandedWidth,
+                          view: activity.expandedView())
+    }
+
+    func existingPanel(framedTo frame: CGRect) -> NotchPanel {
         if let panel {
             if panel.frame != frame { panel.setFrame(frame, display: true) }
             return panel
@@ -188,20 +215,5 @@ final class IslandController {
         panel.contentView = container
         self.panel = panel
         return panel
-    }
-}
-
-/// Bridges the old presentation to the shared layout until agents use
-/// `IslandPresentation` directly.
-private extension IslandPresentation.Phase {
-    init(_ phase: TransientPresentation.Phase) {
-        self = switch phase {
-        case .absent: .absent
-        case .entering: .entering
-        case .notifying: .compact
-        case .lip: .lip
-        case .expanded: .expanded
-        case .exiting: .exiting
-        }
     }
 }

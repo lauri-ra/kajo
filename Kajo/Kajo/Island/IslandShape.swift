@@ -9,7 +9,7 @@ enum IslandChrome {
 
     static let motion: Animation = .spring(response: 0.34 * durationScale, dampingFraction: 0.82)
     static let widthMotion: Animation = .spring(response: 0.22 * durationScale, dampingFraction: 1)
-    static let queueExpansion: Animation = .easeInOut(duration: 0.3 * durationScale)
+    static let expansion: Animation = .easeInOut(duration: 0.3 * durationScale)
     static let travel: Animation = .easeInOut(duration: 0.18 * durationScale)
     static let surfaceFade: Animation = .easeInOut(duration: 0.1 * durationScale)
     static let reducedMotionFade: Animation = .easeInOut(duration: 0.16)

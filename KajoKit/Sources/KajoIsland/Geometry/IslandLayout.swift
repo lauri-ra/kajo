@@ -11,7 +11,8 @@ public struct IslandLayout: Equatable, Sendable {
     /// Transparent room for the shadow, which would otherwise be cut off.
     public static let shadowMargin: CGFloat = 20
 
-    private static let compactWidth: CGFloat = 280
+    /// Used when closing leaves no content to measure.
+    private static let defaultCompact = CompactLayout.belowNotch(width: 280, height: 24)
 
     /// The round pose a detached island opens from and closes to.
     private static let circle: CGFloat = 36
@@ -23,6 +24,9 @@ public struct IslandLayout: Equatable, Sendable {
     public let isEdgeAttached: Bool
     public let isVisible: Bool
     public let isContentVisible: Bool
+
+    /// The fixed space compact content is laid out in while the body moves.
+    public let compactFrame: CGSize
 
     /// The drawing area inside the full-screen panel. It never follows the
     /// content's size, because resizing it would stretch text mid-animation.
@@ -40,6 +44,7 @@ public struct IslandLayout: Equatable, Sendable {
 
     /// - Parameters:
     ///   - elapsed: Time since the phase began, which selects the pose.
+    ///   - compact: The compact content's layout, or nil once it has gone.
     ///   - expandedSize: The size the open content asks for. Its height is limited to the screen.
     ///   - maxExpandedWidth: The widest any content can open to.
     ///   - growsFromEdge: Whether this appearance began with the lip.
@@ -48,6 +53,7 @@ public struct IslandLayout: Equatable, Sendable {
         phase: IslandPresentation.Phase,
         elapsed: TimeInterval,
         motion: IslandMotion,
+        compact: CompactLayout?,
         expandedSize: CGSize,
         maxExpandedWidth: CGFloat,
         growsFromEdge: Bool
@@ -62,7 +68,19 @@ public struct IslandLayout: Equatable, Sendable {
         let isAttached = isNotched || growsFromEdge || phase == .absent
         let isContentVisible = isInteractive || (phase == .entering && elapsed >= motion.contentRevealDelay)
 
-        let full = Self.settledSize(on: screen, phase: phase, expandedSize: expandedSize, growsFromEdge: growsFromEdge)
+        let compactSize = Self.size(of: compact ?? Self.defaultCompact, on: screen)
+        compactFrame = CGSize(width: compactSize.width,
+                              height: isAttached ? compactSize.height : max(compactSize.height, Self.circle))
+
+        let full: CGSize = switch phase {
+        case .expanded:
+            CGSize(width: expandedSize.width, height: min(expandedSize.height, screen.frame.height - 120))
+        case .lip:
+            screen.recoveryLipFrame.size
+        case .absent, .entering, .compact, .exiting:
+            CGSize(width: growsFromEdge ? screen.recoveryLipFrame.width : max(compactSize.width, notch?.width ?? 0),
+                   height: isNotched ? compactSize.height : max(compactSize.height, Self.circle))
+        }
         let settled = growsFromEdge
             ? screen.edgeAttachedFrame(width: full.width, height: full.height)
             : screen.transientBodyFrame(width: full.width, height: full.height)
@@ -99,20 +117,14 @@ public struct IslandLayout: Equatable, Sendable {
         usesEdgeRecovery = !isNotched && (phase == .absent || growsFromEdge)
     }
 
-    /// The size this phase comes to rest at, before any pose is applied.
-    private static func settledSize(
-        on screen: ScreenMetrics,
-        phase: IslandPresentation.Phase,
-        expandedSize: CGSize,
-        growsFromEdge: Bool
-    ) -> CGSize {
-        if phase == .expanded {
-            return CGSize(width: expandedSize.width, height: min(expandedSize.height, screen.frame.height - 120))
+    /// Content beside the notch still hangs below it here, until the shape can
+    /// be drawn around both sides.
+    private static func size(of compact: CompactLayout, on screen: ScreenMetrics) -> CGSize {
+        switch compact {
+        case .belowNotch(let width, let height):
+            CGSize(width: width, height: height)
+        case .besideNotch(let leading, let trailing):
+            CGSize(width: leading + (screen.notchFrame?.width ?? 0) + trailing, height: 24)
         }
-        if phase == .lip { return screen.recoveryLipFrame.size }
-        return CGSize(
-            width: growsFromEdge ? screen.recoveryLipFrame.width : max(compactWidth, screen.notchFrame?.width ?? 0),
-            height: screen.hasNotch ? 24 : circle
-        )
     }
 }

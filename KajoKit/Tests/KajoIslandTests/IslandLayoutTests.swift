@@ -19,9 +19,10 @@ private let external = ScreenMetrics(
 
 private func layout(
     _ phase: IslandPresentation.Phase, on screen: ScreenMetrics, after elapsed: TimeInterval = 0,
-    motion: IslandMotion = .standard, height: CGFloat = 200, fromEdge: Bool = false
+    motion: IslandMotion = .standard,
+    compact: CompactLayout? = .belowNotch(width: 280, height: 24), height: CGFloat = 200, fromEdge: Bool = false
 ) -> IslandLayout {
-    IslandLayout(on: screen, phase: phase, elapsed: elapsed, motion: motion,
+    IslandLayout(on: screen, phase: phase, elapsed: elapsed, motion: motion, compact: compact,
                  expandedSize: CGSize(width: 380, height: height), maxExpandedWidth: 380, growsFromEdge: fromEdge)
 }
 
@@ -133,6 +134,14 @@ struct SharedLayoutTests {
     @Test(arguments: [macBook, external])
     func tallContentIsLimitedToTheScreen(screen: ScreenMetrics) {
         #expect(layout(.expanded, on: screen, height: 5_000).bodySize.height == screen.frame.height - 120)
+    }
+
+    @Test func compactContentChoosesItsSizeButNeverShrinksTheHousing() {
+        let narrow = CompactLayout.belowNotch(width: 100, height: 30)
+        #expect(layout(.compact, on: macBook, compact: narrow).bodySize == CGSize(width: 185, height: 30))
+        #expect(layout(.compact, on: external, compact: narrow).bodySize == CGSize(width: 100, height: 36))
+        #expect(layout(.compact, on: external, compact: narrow).compactFrame == CGSize(width: 100, height: 36))
+        #expect(layout(.compact, on: macBook, compact: narrow).compactFrame == CGSize(width: 100, height: 30))
     }
 
     @Test(arguments: [macBook, external])

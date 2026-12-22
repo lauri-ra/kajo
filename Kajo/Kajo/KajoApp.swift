@@ -21,12 +21,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let claudeCodeHooks = ClaudeCodeHooks()
     let displays = DisplaySelection()
     private(set) lazy var simulator = EventSimulator(store: store)
-    private(set) lazy var island = IslandController(store: store, settings: settings, displays: displays)
+    private(set) lazy var agents = AgentActivity(store: store, settings: settings)
+    private(set) lazy var island = IslandController(displays: displays, activities: [agents])
     private var observationListener: ObservationListener?
     private var claudeCodeIngest = ClaudeCodeIngest()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.start()
+        agents.start(on: island)
         island.start()
         let logger = Logger(subsystem: "com.lauri-ra.Kajo", category: "Observation")
         let listener = ObservationListener { [weak self] envelope in
@@ -66,7 +68,7 @@ struct KajoApp: App {
     // demand; the island itself is an NSPanel owned by the delegate.
     var body: some Scene {
         MenuBarExtra {
-            Button("Show queue") { delegate.island.showQueue() }
+            Button("Show queue") { delegate.island.expand(delegate.agents.id) }
                 .accessibilityLabel("Show Kajo attention queue")
             Text(delegate.store.blockedCount == 0
                  ? "Nothing blocked"

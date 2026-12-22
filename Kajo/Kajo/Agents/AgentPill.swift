@@ -7,7 +7,7 @@ import SwiftUI
 /// Every string comes out of `CollapsedState`, which is built from a project name
 /// plus a fixed phrase. No agent text reaches this surface, so there is nothing
 /// here to sanitise and no way to forget to.
-struct CollapsedPill: View {
+struct AgentPill: View {
 
     let state: CollapsedState
 

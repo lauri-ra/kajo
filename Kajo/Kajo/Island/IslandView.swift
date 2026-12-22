@@ -1,40 +1,36 @@
-import KajoAgents
 import KajoIsland
 import SwiftUI
 
 /// Fixed AppKit stage, animated SwiftUI body. Text is laid out at its natural
 /// size and clipped during the morph, never scaled with the hosting view.
 struct IslandView: View, Equatable {
-    let state: CollapsedState
-    let queue: ExpandedQueue
-    let bodyWidth: CGFloat
-    let bodyHeight: CGFloat
-    let topInset: CGFloat
-    let offset: CGFloat
-    let edgeAttached: Bool
-    let visible: Bool
-    let contentVisible: Bool
-    let reduceMotion: Bool
+    var layout: IslandLayout?
+    var isExpanded = false
+    var reduceMotion = false
+    var compact = IslandSlot()
+    var expanded = IslandSlot()
 
     var body: some View {
         // Keep each silhouette's hidden pose alive: the recovery lip grows
         // from zero at the edge, while notifications descend from above it.
-        ZStack(alignment: .top) {
-            bodySurface(attached: true)
-            bodySurface(attached: false)
+        if let layout {
+            ZStack(alignment: .top) {
+                bodySurface(layout, attached: true)
+                bodySurface(layout, attached: false)
+            }
         }
     }
 
-    private func bodySurface(attached: Bool) -> some View {
-        let active = attached == edgeAttached
-        let width = active ? bodyWidth : (attached ? ScreenMetrics.housinglessIslandWidth : 36)
-        let height = active ? bodyHeight : (attached ? 0 : 36)
-        let inset = active ? topInset : 0
-        let y = active ? offset : (attached ? 0 : -56)
-        let shown = active && visible
-        let notchAmount: CGFloat = inset > 0 || queue.isExpanded ? 1 : 0
+    private func bodySurface(_ layout: IslandLayout, attached: Bool) -> some View {
+        let active = attached == layout.isEdgeAttached
+        let width = active ? layout.bodySize.width : (attached ? ScreenMetrics.housinglessIslandWidth : 36)
+        let height = active ? layout.bodySize.height : (attached ? 0 : 36)
+        let inset = active ? layout.topInset : 0
+        let y = active ? layout.offset : (attached ? 0 : -56)
+        let shown = active && layout.isVisible
+        let notchAmount: CGFloat = inset > 0 || isExpanded ? 1 : 0
 
-        return surface(attached: attached, width: width, height: height,
+        return surface(layout, attached: attached, width: width, height: height,
                        topInset: inset, notchAmount: notchAmount)
             .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 4)
             .opacity(shown ? 1 : 0)
@@ -46,40 +42,40 @@ struct IslandView: View, Equatable {
             .accessibilityHidden(!shown)
     }
 
-    @ViewBuilder private func surface(attached: Bool, width: CGFloat, height: CGFloat,
+    @ViewBuilder private func surface(_ layout: IslandLayout, attached: Bool, width: CGFloat, height: CGFloat,
                                       topInset: CGFloat, notchAmount: CGFloat) -> some View {
         if attached {
             let geometry = AnimatablePair(AnimatablePair(width, height), notchAmount)
-            let motion = topInset == 0 && queue.isExpanded ? IslandChrome.queueExpansion : IslandChrome.motion
+            let motion = topInset == 0 && isExpanded ? IslandChrome.expansion : IslandChrome.motion
             AttachedIslandSurface(bodyWidth: width, bodyHeight: height, notchAmount: notchAmount,
-                                  topInset: topInset, content: presentations)
+                                  topInset: topInset, content: presentations(layout))
                 .animation(reduceMotion ? nil : motion, value: geometry)
         } else {
-            let shape = RoundedRectangle(cornerRadius: queue.isExpanded ? 18 : 36, style: .continuous)
-            shape.fill(.black).overlay { presentations }.clipShape(shape)
+            let shape = RoundedRectangle(cornerRadius: isExpanded ? 18 : 36, style: .continuous)
+            shape.fill(.black).overlay { presentations(layout) }.clipShape(shape)
                 .frame(width: width, height: height)
                 .animation(reduceMotion ? nil : IslandChrome.widthMotion, value: width)
                 .animation(reduceMotion ? nil : IslandChrome.motion, value: height)
         }
     }
 
-    private var presentations: some View {
+    private func presentations(_ layout: IslandLayout) -> some View {
         ZStack(alignment: .top) {
-            CollapsedPill(state: state)
-                .frame(width: 280, height: edgeAttached ? 24 : 36)
-                .opacity(queue.isExpanded ? 0 : 1)
+            compact.view
+                .frame(width: layout.compactFrame.width, height: layout.compactFrame.height)
+                .opacity(isExpanded ? 0 : 1)
             ScrollView {
-                ExpandedIsland(queue: queue)
-                    .frame(width: ExpandedIslandMetrics.width)
+                expanded.view
+                    .frame(width: expanded.width)
             }
             .scrollIndicators(.hidden)
-            .frame(width: ExpandedIslandMetrics.width)
-            .opacity(queue.isExpanded ? 1 : 0)
+            .frame(width: expanded.width)
+            .opacity(isExpanded ? 1 : 0)
         }
-        .padding(.top, topInset)
-        .opacity(contentVisible ? 1 : 0)
-        .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: contentVisible)
-        .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: queue.isExpanded)
+        .padding(.top, layout.topInset)
+        .opacity(layout.isContentVisible ? 1 : 0)
+        .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: layout.isContentVisible)
+        .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: isExpanded)
     }
 }
 
