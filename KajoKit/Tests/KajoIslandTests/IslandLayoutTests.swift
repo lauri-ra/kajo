@@ -20,10 +20,10 @@ private let external = ScreenMetrics(
 private func layout(
     _ phase: IslandPresentation.Phase, on screen: ScreenMetrics, after elapsed: TimeInterval = 0,
     motion: IslandMotion = .standard,
-    compact: CompactLayout? = .belowNotch(width: 280, height: 24), height: CGFloat = 200, fromEdge: Bool = false
+    compact: CompactLayout? = .belowNotch(width: 280, height: 24), height: CGFloat = 200, switcher: Bool = false, fromEdge: Bool = false
 ) -> IslandLayout {
     IslandLayout(on: screen, phase: phase, elapsed: elapsed, motion: motion, compact: compact,
-                 expandedSize: CGSize(width: 380, height: height), maxExpandedWidth: 380, growsFromEdge: fromEdge)
+                 expandedSize: CGSize(width: 380, height: height), showsSwitcher: switcher, maxExpandedWidth: 380, growsFromEdge: fromEdge)
 }
 
 @Suite("Island layout with a notch")
@@ -189,6 +189,16 @@ struct SharedLayoutTests {
     @Test(arguments: [macBook, external])
     func tallContentIsLimitedToTheScreen(screen: ScreenMetrics) {
         #expect(layout(.expanded, on: screen, height: 5_000).bodySize.height == screen.frame.height - 120)
+    }
+
+    @Test(arguments: [macBook, external])
+    func theSwitcherAddsRoomBelowWithoutMovingTheTop(screen: ScreenMetrics) {
+        let alone = layout(.expanded, on: screen), switching = layout(.expanded, on: screen, switcher: true)
+        #expect(switching.bodySize.height == alone.bodySize.height + IslandLayout.switcherHeight)
+        #expect(switching.offset == alone.offset)
+        #expect(switching.hoverBody?.maxY == alone.hoverBody?.maxY)
+        #expect(layout(.expanded, on: screen, height: 5_000, switcher: true).bodySize.height == screen.frame.height - 120)
+        #expect(layout(.compact, on: screen, switcher: true).bodySize == layout(.compact, on: screen).bodySize)
     }
 
     @Test func compactContentChoosesItsSizeButNeverShrinksTheHousing() {

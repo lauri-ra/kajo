@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// The window the island lives in.
 ///
@@ -68,4 +69,10 @@ final class PassthroughContainerView: NSView {
         // away from the island and then do nothing with it.
         return super.hitTest(point)
     }
+}
+
+/// macOS spends the first click on an inactive window on activating it. This
+/// panel never becomes active, so every click has to count.
+final class IslandHostingView: NSHostingView<IslandView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

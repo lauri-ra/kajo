@@ -110,9 +110,9 @@ struct ObservationTransportTests {
         var clients: [Int32] = []
         defer { clients.forEach { close($0) } }
         for _ in 0..<ObservationLimits.maximumConnections {
-            clients.append(try connectTo(endpoint.path))
+            clients.append(try await connectWhenAccepting(endpoint.path))
         }
-        let excess = try connectTo(endpoint.path)
+        let excess = try await connectWhenAccepting(endpoint.path)
         defer { close(excess) }
         #expect(await disconnected(excess))
         for fd in clients { #expect(await disconnected(fd)) }
@@ -220,6 +220,20 @@ func connectTo(_ path: String) throws -> Int32 {
         try #require(UnixSocket.address(path, { connect(fd, $0, $1) }) == 0)
         return fd
     } catch { close(fd); throw error }
+}
+
+/// The system refuses connections made faster than the listener accepts them,
+/// which a tight loop can manage.
+func connectWhenAccepting(_ path: String) async throws -> Int32 {
+    let end = ContinuousClock.now.advanced(by: .seconds(1))
+    while true {
+        let fd = try UnixSocket.make()
+        if try UnixSocket.address(path, { connect(fd, $0, $1) }) == 0 { return fd }
+        let reason = errno
+        close(fd)
+        guard reason == ECONNREFUSED, ContinuousClock.now < end else { throw TestFailure.timeout }
+        try await Task.sleep(for: .milliseconds(1))
+    }
 }
 
 func bindSocket(_ path: String) throws -> Int32 {

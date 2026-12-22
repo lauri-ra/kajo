@@ -183,6 +183,15 @@ extension IslandPresentation {
         return ids.sorted(by: inUserOrder)
     }
 
+    /// What a swipe leads to. The ends do not wrap around, so repeating a swipe
+    /// always ends up in the same place.
+    public func switchTarget(_ direction: SwipeGate.Direction) -> ActivityID? {
+        let ids = switcherActivities
+        guard phase == .expanded, let open = expansion?.activity, let index = ids.firstIndex(of: open) else { return nil }
+        let target = direction == .next ? index + 1 : index - 1
+        return ids.indices.contains(target) ? ids[target] : nil
+    }
+
     /// The edge hint shown before expanding, on a display without a notch.
     public mutating func showLip(now: Date) {
         advance(to: now)

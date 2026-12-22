@@ -6,9 +6,12 @@ import SwiftUI
 @Observable
 final class DemoActivity: IslandActivity {
     let id = ActivityID(rawValue: "demo")
+    let title = "Demo"
+    let symbolName = "waveform"
     let expandedWidth: CGFloat = 320
-    let revision = 0
+    private(set) var revision = 0
     private(set) var isRunning = false
+    private var isPaused = false { didSet { revision += 1 } }
 
     @ObservationIgnored private weak var island: IslandController?
 
@@ -26,21 +29,27 @@ final class DemoActivity: IslandActivity {
         }
     }
 
-    func compactView(for content: IslandPresentation.Content) -> AnyView { AnyView(DemoCompactView()) }
+    func compactView(for content: IslandPresentation.Content) -> AnyView { AnyView(DemoCompactView(isPaused: isPaused)) }
 
-    func expandedView() -> AnyView { AnyView(DemoExpandedView()) }
+    func expandedView() -> AnyView { AnyView(DemoExpandedView(isPaused: isPaused) { [weak self] in
+            guard let self else { return }
+            isPaused.toggle()
+            island?.redraw()
+        }) }
 
     func expandedViewDidChange(isOpen: Bool, now: Date) {}
 }
 
 private struct DemoCompactView: View {
+    let isPaused: Bool
+
     var body: some View {
         HStack {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .fill(.orange.gradient)
                 .frame(width: 18, height: 18)
             Spacer()
-            Image(systemName: "waveform")
+            Image(systemName: isPaused ? "pause.fill" : "waveform")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.orange)
         }
@@ -51,6 +60,9 @@ private struct DemoCompactView: View {
 }
 
 private struct DemoExpandedView: View {
+    let isPaused: Bool
+    let toggle: () -> Void
+
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -61,6 +73,15 @@ private struct DemoExpandedView: View {
                 Text("Stays until switched off").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
             }
             Spacer()
+            Button(action: toggle) {
+                Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 18))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isPaused ? "Play" : "Pause")
         }
         .padding(.horizontal, 16)
         .frame(height: 72)

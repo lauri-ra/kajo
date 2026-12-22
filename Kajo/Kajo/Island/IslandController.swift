@@ -11,8 +11,9 @@ final class IslandController {
 
     private var panel: NotchPanel?
     private let container = PassthroughContainerView()
-    private let island = NSHostingView(rootView: IslandView())
+    private let island = IslandHostingView(rootView: IslandView())
     private var hover: HoverMonitor?
+    private var swipe: SwipeMonitor?
     private var metrics: ScreenMetrics?
     private var wake: Task<Void, Never>?
 
@@ -23,6 +24,14 @@ final class IslandController {
     // Kept after they close, so there is something to fade out.
     private var lastContent: IslandPresentation.Content?
     private var lastExpanded: ActivityID?
+    private var lastSwitcher = IslandSwitcher()
+
+    /// Everywhere the open island has been since it opened. Switching to a
+    /// shorter activity must not leave the pointer outside and close it.
+    private var reach: CGRect?
+
+    /// Whether the latest open view replaced another, rather than opening.
+    private var isSwitching = false
     private var drawnRevision = -1
 
     init(displays: DisplaySelection, activities: [any IslandActivity]) {
@@ -37,6 +46,13 @@ final class IslandController {
             hover?.reset()
             change { $0.close(now: $1) }
         })
+        swipe = SwipeMonitor(isActive: { [weak self] event in
+            guard let self else { return false }
+            return presentation.phase == .expanded && event.window === panel && hover?.isPointerInside == true
+        }, onSwipe: { [weak self] direction in
+            guard let self, let target = presentation.switchTarget(direction) else { return }
+            change { $0.expand(target, now: $1) }
+        })
     }
 
     func start() {
@@ -50,6 +66,7 @@ final class IslandController {
         displays.onChange = { [weak self] in self?.displayConfigurationChanged() }
         displayConfigurationChanged()
         hover?.start()
+        swipe?.start()
     }
 
     /// Opens an activity on request, such as from the menu.
@@ -63,6 +80,9 @@ final class IslandController {
     func change(now: Date = .now, _ edit: (inout IslandPresentation) -> Void) {
         change(now: now) { presentation, _ in edit(&presentation) }
     }
+
+    /// For when an activity looks different but nothing else about it changed.
+    func redraw() { change { _ in } }
 
     private func change(now: Date = .now, _ edit: (inout IslandPresentation, Date) -> Void) {
         let before = presentation
@@ -83,6 +103,7 @@ final class IslandController {
 
         let old = before.expansion?.activity, new = presentation.expansion?.activity
         if old != new {
+            isSwitching = old != nil && new != nil
             if let old { activity(old)?.expandedViewDidChange(isOpen: false, now: now) }
             if let new { activity(new)?.expandedViewDidChange(isOpen: true, now: now) }
         }
@@ -161,7 +182,10 @@ private extension IslandController {
             return
         }
         if let content = presentation.content { lastContent = content }
-        if let open = presentation.expansion?.activity { lastExpanded = open }
+        if let open = presentation.expansion?.activity {
+            lastExpanded = open
+            lastSwitcher = switcher(selecting: open)
+        }
 
         let layout = IslandLayout(
             on: metrics,
@@ -170,6 +194,7 @@ private extension IslandController {
             motion: presentation.motion,
             compact: presentation.content?.layout,
             expandedSize: presentation.expansion?.content.size ?? .zero,
+            showsSwitcher: lastSwitcher.isShown,
             maxExpandedWidth: activities.map(\.expandedWidth).max() ?? 0,
             growsFromEdge: growsFromEdge
         )
@@ -182,14 +207,18 @@ private extension IslandController {
             reduceMotion: presentation.motion.isReduced,
             compact: compactSlot,
             compactFrame: lastContent.map { IslandLayout.compactFrame(of: $0.layout, on: metrics) } ?? .zero,
-            expanded: expandedSlot
+            expanded: expandedSlot,
+            isSwitching: isSwitching,
+            switcher: lastSwitcher
         )
         if island.rootView != view { island.rootView = view }
 
         container.interactiveRects = layout.clickRegion.map { [$0] } ?? []
         panel.ignoresMouseEvents = layout.clickRegion == nil
-        hover?.updateRegions(layout.hoverRegions, body: layout.hoverBody, sensor: metrics.recoverySensor,
-                             lip: metrics.recoveryLipFrame, usesEdgeRecovery: layout.usesEdgeRecovery)
+        reach = presentation.phase == .expanded ? layout.hoverBody.map { $0.union(reach ?? $0) } : nil
+        hover?.updateRegions(layout.hoverRegions + (reach.map { [$0] } ?? []), body: layout.hoverBody,
+                             sensor: metrics.recoverySensor, lip: metrics.recoveryLipFrame,
+                             usesEdgeRecovery: layout.usesEdgeRecovery)
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
@@ -206,6 +235,16 @@ private extension IslandController {
               let activity = activity(id) else { return IslandSlot() }
         return IslandSlot(activity: id, revision: activity.revision, width: activity.expandedWidth,
                           view: activity.expandedView())
+    }
+
+    func switcher(selecting open: ActivityID) -> IslandSwitcher {
+        IslandSwitcher(
+            items: presentation.switcherActivities.compactMap { activity($0) }.map {
+                IslandSwitcher.Item(id: $0.id, title: $0.title, symbolName: $0.symbolName)
+            },
+            selected: open,
+            select: { [weak self] id in self?.change { $0.expand(id, now: $1) } }
+        )
     }
 
     func existingPanel(framedTo frame: CGRect) -> NotchPanel {

@@ -518,6 +518,18 @@ struct IslandExpansionTests {
         #expect(rig.shown == .music)
     }
 
+    @Test func swipingStopsAtEitherEnd() {
+        var rig = ready(music: true)
+        #expect(rig.island.switchTarget(.next) == nil)
+        rig.island.expand(.music, now: at(2))
+        #expect(rig.island.switcherActivities == [.music, .agents])
+        #expect(rig.island.switchTarget(.next) == .agents)
+        #expect(rig.island.switchTarget(.previous) == nil)
+        rig.island.expand(.agents, now: at(3))
+        #expect(rig.island.switchTarget(.next) == nil)
+        #expect(rig.island.switchTarget(.previous) == .music)
+    }
+
     @Test func theSwitcherLeavesOutActivitiesWithNothingToShow() {
         var rig = ready(music: true)
         let empty = ExpandedContent(size: queue.size, hasContent: false, expandsWhenIdle: true)

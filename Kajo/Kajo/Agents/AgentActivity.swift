@@ -5,6 +5,8 @@ import SwiftUI
 /// Puts the agent queue on the island. The only type that knows both sides.
 final class AgentActivity: IslandActivity {
     let id = ActivityID(rawValue: "agents")
+    let title = "Agents"
+    let symbolName = "terminal"
     let expandedWidth = AgentQueueMetrics.width
     private(set) var revision = 0
 

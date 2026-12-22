@@ -15,6 +15,9 @@ public struct IslandLayout: Equatable, Sendable {
     /// stays, so no activity may take more than this on each side.
     public static let maxSideWidth: CGFloat = 80
 
+    /// Added below the open content when there is something to switch to.
+    public static let switcherHeight: CGFloat = 32
+
     /// Used when closing leaves no content to measure.
     private static let defaultCompact = CompactLayout.belowNotch(width: 280, height: 24)
 
@@ -50,6 +53,7 @@ public struct IslandLayout: Equatable, Sendable {
     ///   - elapsed: Time since the phase began, which selects the pose.
     ///   - compact: The compact content's layout, or nil once it has gone.
     ///   - expandedSize: The size the open content asks for. Its height is limited to the screen.
+    ///   - showsSwitcher: Whether the open content needs room below it for the switcher.
     ///   - maxExpandedWidth: The widest any content can open to.
     ///   - growsFromEdge: Whether this appearance began with the lip.
     public init(
@@ -59,6 +63,7 @@ public struct IslandLayout: Equatable, Sendable {
         motion: IslandMotion,
         compact: CompactLayout?,
         expandedSize: CGSize,
+        showsSwitcher: Bool,
         maxExpandedWidth: CGFloat,
         growsFromEdge: Bool
     ) {
@@ -80,7 +85,9 @@ public struct IslandLayout: Equatable, Sendable {
 
         let full: CGSize = switch phase {
         case .expanded:
-            CGSize(width: expandedSize.width, height: min(expandedSize.height, screen.frame.height - 120))
+            CGSize(width: expandedSize.width,
+                   height: min(expandedSize.height + (showsSwitcher ? Self.switcherHeight : 0),
+                               screen.frame.height - 120))
         case .lip:
             screen.recoveryLipFrame.size
         case .absent, .entering, .compact, .exiting:

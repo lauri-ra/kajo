@@ -10,6 +10,8 @@ struct IslandView: View, Equatable {
     var compact = IslandSlot()
     var compactFrame: CGRect = .zero
     var expanded = IslandSlot()
+    var isSwitching = false
+    var switcher = IslandSwitcher()
 
     var body: some View {
         // Keep each silhouette's hidden pose alive: the recovery lip grows
@@ -51,7 +53,8 @@ struct IslandView: View, Equatable {
             AttachedIslandSurface(bodyWidth: width, bodyHeight: height, notchAmount: notchAmount,
                                   topInset: topInset, housingWidth: layout.housingWidth,
                                   compact: compactContent(layout, attached: attached),
-                                  expanded: expandedContent(layout, attached: attached))
+                                  expanded: expandedContent(layout, attached: attached),
+                                  switcher: switcherContent(layout, attached: attached))
                 .animation(reduceMotion ? nil : motion, value: geometry)
         } else {
             let shape = RoundedRectangle(cornerRadius: isExpanded ? 18 : 36, style: .continuous)
@@ -62,6 +65,7 @@ struct IslandView: View, Equatable {
                         expandedContent(layout, attached: attached)
                     }
                 }
+                .overlay(alignment: .bottom) { switcherContent(layout, attached: attached) }
                 .clipShape(shape)
                 .frame(width: width, height: height)
                 .animation(reduceMotion ? nil : IslandChrome.widthMotion, value: width)
@@ -84,13 +88,30 @@ struct IslandView: View, Equatable {
     }
 
     private func expandedContent(_ layout: IslandLayout, attached: Bool) -> some View {
-        ScrollView {
-            expanded.view
-                .frame(width: expanded.width)
+        ZStack(alignment: .top) {
+            ScrollView {
+                expanded.view
+                    .frame(width: expanded.width)
+            }
+            .scrollIndicators(.hidden)
+            .frame(width: expanded.width)
+            .id(expanded.activity)
+            .transition(.opacity)
         }
-        .scrollIndicators(.hidden)
-        .frame(width: expanded.width)
+        // Opening one activity after another was open must not show the old one.
+        .animation(isSwitching ? contentFade : nil, value: expanded.activity)
         .padding(.top, layout.topInset)
+        .padding(.bottom, switcher.isShown ? IslandLayout.switcherHeight : 0)
+        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, attached: attached, fade: contentFade))
+    }
+
+    private func switcherContent(_ layout: IslandLayout, attached: Bool) -> some View {
+        ZStack {
+            if switcher.isShown { switcher.transition(.opacity) }
+        }
+        .animation(contentFade, value: switcher.isShown)
+        // Moves the row as one piece while the island resizes around it.
+        .geometryGroup()
         .modifier(ContentVisibility(isShown: isExpanded, layout: layout, attached: attached, fade: contentFade))
     }
 
@@ -118,7 +139,7 @@ private struct ContentVisibility: ViewModifier {
 /// Interpolate the attached surface as one geometry. Recompute its path and
 /// clip at each intermediate size instead of letting separate frame and shape
 /// animations stretch the lip toward the final layout.
-private struct AttachedIslandSurface<Compact: View, Expanded: View>: View, Animatable {
+private struct AttachedIslandSurface<Compact: View, Expanded: View, Switcher: View>: View, Animatable {
     var bodyWidth: CGFloat
     var bodyHeight: CGFloat
     var notchAmount: CGFloat
@@ -126,6 +147,7 @@ private struct AttachedIslandSurface<Compact: View, Expanded: View>: View, Anima
     let housingWidth: CGFloat
     let compact: Compact
     let expanded: Expanded
+    let switcher: Switcher
 
     var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
         get { AnimatablePair(AnimatablePair(bodyWidth, bodyHeight), notchAmount) }
@@ -151,6 +173,7 @@ private struct AttachedIslandSurface<Compact: View, Expanded: View>: View, Anima
                     expanded.opacity(expandedOpacity)
                 }
             }
+            .overlay(alignment: .bottom) { switcher.opacity(expandedOpacity) }
             .clipShape(shape)
             .frame(width: max(0, bodyWidth) + 2 * IslandChrome.shoulder * blend,
                    height: topInset + max(0, bodyHeight))

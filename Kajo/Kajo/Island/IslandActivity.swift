@@ -7,6 +7,10 @@ import SwiftUI
 protocol IslandActivity: AnyObject {
     var id: ActivityID { get }
 
+    /// How the switcher shows this activity. The symbol is an SF Symbol name.
+    var title: String { get }
+    var symbolName: String { get }
+
     /// Changes whenever a view would look different, so the island can skip
     /// redrawing. The views themselves cannot be compared.
     var revision: Int { get }

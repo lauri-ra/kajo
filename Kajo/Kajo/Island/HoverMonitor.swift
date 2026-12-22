@@ -69,6 +69,11 @@ final class HoverMonitor {
         // the controller while it is still laying out the island.
     }
 
+    var isPointerInside: Bool {
+        let point = NSEvent.mouseLocation
+        return regions.contains { HoverRegion.contains(point, in: $0) }
+    }
+
     func openFromMenu() {
         if usesEdgeRecovery { edgeGate.openExpanded() } else { gate.open() }
         waitingForEntry = true
@@ -80,8 +85,7 @@ final class HoverMonitor {
         gate.reset()
         edgeGate.reset()
         waitingForEntry = false
-        let point = NSEvent.mouseLocation
-        suppressedUntilLeave = regions.contains { HoverRegion.contains(point, in: $0) }
+        suppressedUntilLeave = isPointerInside
         wasOverBody = false
     }
 
