@@ -46,6 +46,14 @@ public struct MusicSession: Equatable, Sendable {
         receive(NowPlaying(track: nowPlaying.track, isPlaying: isPlaying, duration: nowPlaying.duration), now: now)
     }
 
+    /// Shows a jump within the track before the player has made it.
+    public mutating func jump(to position: TimeInterval, now: Date) {
+        guard nowPlaying != nil else { return }
+        changes += 1
+        playhead = Playhead(position: min(max(0, position), playhead.duration ?? .infinity), date: now,
+                            isMoving: playhead.isMoving, duration: playhead.duration)
+    }
+
     /// Takes the answer to a question asked when `changes` had the given value.
     /// Returns whether it describes the current track, and so whether artwork
     /// that came with it can be used.

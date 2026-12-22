@@ -13,14 +13,25 @@ nonisolated enum MusicScript {
         case failed
     }
 
-    enum Command: String, Sendable {
+    enum Command: Sendable {
         // Not a toggle: pressing twice must not undo what the icon shows.
         case play, pause
 
         /// Like the keyboard's key: back to the start of the track, or to the
         /// previous one when already there.
-        case previous = "back track"
-        case next = "next track"
+        case previous, next
+        case seek(TimeInterval)
+
+        fileprivate var source: String {
+            switch self {
+            case .play: "play"
+            case .pause: "pause"
+            case .previous: "back track"
+            case .next: "next track"
+            // Always a decimal point, whatever the user's region.
+            case .seek(let position): "set player position to \(String(format: "%.2f", position))"
+            }
+        }
     }
 
     /// One at a time, so quick clicks take effect in the order they were made.
@@ -71,7 +82,7 @@ nonisolated enum MusicScript {
         let source = """
             if application id "com.apple.Music" is running then
               with timeout of 120 seconds
-                tell application id "com.apple.Music" to \(command.rawValue)
+                tell application id "com.apple.Music" to \(command.source)
               end timeout
             end if
             """

@@ -10,8 +10,10 @@ struct WaveformView: NSViewRepresentable {
     let isPlaying: Bool
     let isMoving: Bool
     let height: CGFloat
+    /// The screen is composited again for every frame, so the cost grows with this.
+    let framesPerSecond: Float
 
-    func makeNSView(context: Context) -> WaveformBarsView { WaveformBarsView(height: height) }
+    func makeNSView(context: Context) -> WaveformBarsView { WaveformBarsView(height: height, framesPerSecond: framesPerSecond) }
 
     func updateNSView(_ view: WaveformBarsView, context: Context) {
         view.show(isPlaying ? (isMoving ? .moving : .still) : .dots)
@@ -28,14 +30,16 @@ final class WaveformBarsView: NSView {
     private static let resting: [CGFloat] = [0.5, 0.65, 1, 0.65, 0.65, 0.35]
 
     private let height: CGFloat
+    private let framesPerSecond: Float
     private let bars = WaveformBarsView.resting.map { _ in CALayer() }
     private var pose: Pose?
 
     private var barWidth: CGFloat { height * 0.15 }
     private var spacing: CGFloat { height * 0.11 }
 
-    init(height: CGFloat) {
+    init(height: CGFloat, framesPerSecond: Float) {
         self.height = height
+        self.framesPerSecond = framesPerSecond
         super.init(frame: .zero)
         wantsLayer = true
         for (index, bar) in bars.enumerated() {
@@ -89,6 +93,8 @@ final class WaveformBarsView: NSView {
         animation.calculationMode = .cubic
         animation.duration = 1.9 + 0.23 * Double(index)
         animation.repeatCount = .infinity
+        animation.preferredFrameRateRange = CAFrameRateRange(
+            minimum: framesPerSecond * 0.8, maximum: framesPerSecond * 1.25, preferred: framesPerSecond)
         animation.beginTime = bar.convertTime(CACurrentMediaTime(), from: nil) + delay
         return animation
     }

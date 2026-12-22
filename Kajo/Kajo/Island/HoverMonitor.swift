@@ -18,6 +18,9 @@ final class HoverMonitor {
     private var waitingForEntry = false
     private var suppressedUntilLeave = false
     private var wasOverBody = false
+
+    /// A drag that began on the island may wander off it without closing it.
+    private var isPressing = false
     private static let clicks: Set<NSEvent.EventType> = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
 
     private let onChange: (EdgeHoverGate.Stage) -> Void
@@ -74,6 +77,10 @@ final class HoverMonitor {
         return regions.contains { HoverRegion.contains(point, in: $0) }
     }
 
+    private var isPointerOverBody: Bool {
+        body.map { HoverRegion.contains(NSEvent.mouseLocation, in: $0) } == true
+    }
+
     func openFromMenu() {
         if usesEdgeRecovery { edgeGate.openExpanded() } else { gate.open() }
         waitingForEntry = true
@@ -91,17 +98,19 @@ final class HoverMonitor {
 
     private func receive(_ event: NSEvent) {
         if Self.clicks.contains(event.type),
-           body.map({ HoverRegion.contains(NSEvent.mouseLocation, in: $0) }) != true {
+           !isPointerOverBody {
             onOutsideClick()
         }
+        if event.type == .leftMouseDown, isPointerOverBody { isPressing = true }
         sample()
     }
 
     private func sample() {
         defer { updateSamplingInterval() }
         let point = NSEvent.mouseLocation
-        let inside = regions.contains { HoverRegion.contains(point, in: $0) }
-        let overBody = body.map { HoverRegion.contains(point, in: $0) } == true
+        if NSEvent.pressedMouseButtons & 1 == 0 { isPressing = false }
+        let inside = isPressing || regions.contains { HoverRegion.contains(point, in: $0) }
+        let overBody = isPointerOverBody
         if overBody != wasOverBody { wasOverBody = overBody; onHover(overBody) }
         if suppressedUntilLeave {
             if !inside { suppressedUntilLeave = false }

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Track: Equatable, Sendable {
+public struct Track: Hashable, Sendable {
     public let title: String
     public let artist: String
     public let album: String

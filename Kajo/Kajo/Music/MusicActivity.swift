@@ -37,7 +37,7 @@ final class MusicActivity: IslandActivity {
             case .previous: self?.player.skip(.previous)
             case .next: self?.player.skip(.next)
             }
-        }) {
+        }, seek: { [weak self] in self?.player.seek(to: $0) }) {
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
                 NSWorkspace.shared.open(url)
             }

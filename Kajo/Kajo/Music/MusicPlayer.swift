@@ -82,6 +82,13 @@ final class MusicPlayer: NSObject {
         }
     }
 
+    func seek(to position: TimeInterval) {
+        guard isStarted, isRunning else { return }
+        session.jump(to: position, now: .now)
+        onChange?()
+        skip(.seek(position))
+    }
+
     private func send(_ command: MusicScript.Command) async {
         guard await MusicScript.send(command), !isDenied else { return }
         isDenied = true

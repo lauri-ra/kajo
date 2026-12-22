@@ -128,6 +128,23 @@ struct MusicSessionTests {
         #expect(session.nowPlaying?.isPlaying == true)
     }
 
+    @Test func jumpingMovesThePlayheadAndOutranksAnOlderAnswer() {
+        var session = MusicSession()
+        session.receive(playing(duration: 200), now: at(0))
+        let asked = session.changes
+        session.jump(to: 150, now: at(10))
+        #expect(session.playhead.elapsed(at: at(12)) == 152)
+        _ = session.receiveAnswer(playing(duration: 200, position: 11), askedAt: asked, now: at(12))
+        #expect(session.playhead.elapsed(at: at(12)) == 152)
+        session.receive(playing(duration: 200), now: at(13))
+        #expect(session.playhead.elapsed(at: at(13)) == 153)
+        session.receive(paused(duration: 200), now: at(14))
+        session.jump(to: -5, now: at(15))
+        #expect(session.playhead.elapsed(at: at(99)) == 0)
+        session.jump(to: 900, now: at(16))
+        #expect(session.playhead.elapsed(at: at(99)) == 200)
+    }
+
     @Test func theOldStateRepeatedAfterAPressIsIgnored() {
         for start in [playing(duration: 200), paused(duration: 200)] {
             let wanted = !start.isPlaying

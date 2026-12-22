@@ -9,8 +9,8 @@ struct MusicDisplay: Equatable {
     var isDenied = false
     var playhead = Playhead()
 
-    /// Movement stops while closed. The view still exists then, and would keep
-    /// the Mac awake drawing something invisible.
+    /// The open and compact views both always exist, so each moves only while it
+    /// is the one on screen.
     var isOpen = false
 }
 
@@ -26,12 +26,14 @@ enum MusicMetrics {
 struct MusicCompactView: View {
     let music: MusicDisplay
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack {
             ArtworkView(image: music.artwork, size: 20, radius: 5)
             Spacer()
-            // Still, because animating it would keep the Mac awake all day.
-            WaveformView(isPlaying: music.isPlaying, isMoving: false, height: 13)
+            WaveformView(isPlaying: music.isPlaying, isMoving: !music.isOpen && !reduceMotion, height: 13,
+                         framesPerSecond: 12)
         }
         .padding(.horizontal, 12)
         .accessibilityElement()
@@ -42,8 +44,10 @@ struct MusicCompactView: View {
 struct MusicExpandedView: View {
     let music: MusicDisplay
     let press: (PlaybackControls.Action) -> Void
+    let seek: (TimeInterval) -> Void
     let openPrivacySettings: () -> Void
 
+    @State private var isScrubbing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -61,13 +65,17 @@ struct MusicExpandedView: View {
                 .font(.system(size: 13))
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                WaveformView(isPlaying: music.isPlaying, isMoving: music.isOpen && !reduceMotion, height: 14)
+                WaveformView(isPlaying: music.isPlaying && !isScrubbing, isMoving: music.isOpen && !reduceMotion, height: 14,
+                             framesPerSecond: 30)
                     .padding(.trailing, 4)
             }
             .frame(height: 52)
             .padding(.top, 18)
 
-            ProgressRow(playhead: music.playhead, isMoving: music.isOpen && music.isPlaying)
+            ProgressRow(playhead: music.playhead, isMoving: music.isOpen && music.isPlaying,
+                        canSeek: !music.isDenied, isScrubbing: $isScrubbing, seek: seek)
+                // A new track ends a drag that was meant for the old one.
+                .id(music.track)
                 .frame(height: 14)
                 .padding(.top, 13)
 
@@ -99,20 +107,29 @@ struct MusicExpandedView: View {
     }
 }
 
-/// Time passed, a bar, and time left. Empty for a station, which has no end.
+/// Time passed, a bar to drag or click, and time left. Empty for a station, which has no end.
 private struct ProgressRow: View {
     let playhead: Playhead
     let isMoving: Bool
+    let canSeek: Bool
+    @Binding var isScrubbing: Bool
+    let seek: (TimeInterval) -> Void
+
+    /// Where the pointer is along the bar during a drag, from 0 to 1.
+    @GestureState private var dragged: Double?
 
     var body: some View {
+        content
+            .onChange(of: dragged != nil) { isScrubbing = $1 }
+            .onDisappear { isScrubbing = false }
+    }
+
+    @ViewBuilder private var content: some View {
         if let duration = playhead.duration {
-            if isMoving {
-                // Ticks as each second of the track passes.
-                TimelineView(.periodic(from: playhead.date.addingTimeInterval(-playhead.position), by: 1)) { context in
-                    row(elapsed: playhead.elapsed(at: max(context.date, playhead.date)), duration: duration)
-                }
-            } else {
-                row(elapsed: playhead.elapsed(at: .now), duration: duration)
+            // One timeline whether moving or not. Swapping views when Music
+            // pauses would cut off a drag.
+            TimelineView(PlayheadSchedule(playhead: playhead, isMoving: isMoving)) { context in
+                row(elapsed: playhead.elapsed(at: isMoving ? max(context.date, playhead.date) : .now), duration: duration)
             }
         } else {
             Color.clear
@@ -120,23 +137,57 @@ private struct ProgressRow: View {
     }
 
     private func row(elapsed: TimeInterval, duration: TimeInterval) -> some View {
-        HStack(spacing: 7) {
-            Text(time(elapsed)).frame(minWidth: 22, alignment: .leading)
-            Capsule().fill(.white.opacity(0.15))
-                .overlay {
-                    Rectangle().fill(.white.opacity(0.62)).scaleEffect(x: elapsed / duration, anchor: .leading)
-                }
-                .clipShape(.capsule)
-                .frame(height: 5)
-            Text("−" + time(duration - elapsed)).frame(minWidth: 27, alignment: .trailing)
+        let isDragging = dragged != nil
+        let shown = dragged.map { $0 * duration } ?? elapsed
+        return HStack(spacing: 7) {
+            Text(time(shown)).frame(minWidth: 22, alignment: .leading)
+            GeometryReader { space in
+                Capsule().fill(.white.opacity(0.15))
+                    .overlay {
+                        Rectangle().fill(.white.opacity(isDragging ? 1 : 0.62))
+                            .scaleEffect(x: shown / duration, anchor: .leading)
+                    }
+                    .clipShape(.capsule)
+                    .frame(height: isDragging ? 9 : 5)
+                    // The bar is thin, so accept clicks a little above and below.
+                    .frame(maxHeight: .infinity)
+                    .contentShape(.rect)
+                    .gesture(scrub(width: space.size.width, duration: duration), isEnabled: canSeek)
+            }
+            Text("−" + time(duration - shown)).frame(minWidth: 27, alignment: .trailing)
         }
         .font(.system(size: 10, weight: .medium).monospacedDigit())
-        .foregroundStyle(MusicMetrics.gray)
+        .foregroundStyle(isDragging ? .white : MusicMetrics.gray)
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: isDragging)
         .accessibilityElement(children: .combine)
+        .accessibilityAdjustableAction { direction in
+            guard canSeek else { return }
+            let step: TimeInterval = direction == .increment ? 10 : -10
+            seek(min(max(0, elapsed + step), duration))
+        }
+    }
+
+    private func scrub(width: CGFloat, duration: TimeInterval) -> some Gesture {
+        func fraction(_ x: CGFloat) -> Double { width > 0 ? min(max(0, x / width), 1) : 0 }
+        return DragGesture(minimumDistance: 0)
+            .updating($dragged) { value, dragged, _ in dragged = fraction(value.location.x) }
+            .onEnded { seek(fraction($0.location.x) * duration) }
     }
 
     private func time(_ seconds: TimeInterval) -> String {
         Duration.seconds(seconds.rounded(.down)).formatted(.time(pattern: .minuteSecond))
+    }
+}
+
+/// Ticks as each second of the track passes, and not at all while it stands still.
+private struct PlayheadSchedule: TimelineSchedule {
+    let playhead: Playhead
+    let isMoving: Bool
+
+    func entries(from startDate: Date, mode: Mode) -> AnyIterator<Date> {
+        guard isMoving else { return AnyIterator(CollectionOfOne(startDate).makeIterator()) }
+        let trackStart = playhead.date.addingTimeInterval(-playhead.position)
+        return AnyIterator(PeriodicTimelineSchedule(from: trackStart, by: 1).entries(from: startDate, mode: mode).makeIterator())
     }
 }
 
