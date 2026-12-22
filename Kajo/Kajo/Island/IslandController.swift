@@ -1,5 +1,6 @@
 import AppKit
-import KajoKit
+import KajoAgents
+import KajoIsland
 import Observation
 import SwiftUI
 
@@ -75,7 +76,7 @@ final class IslandController {
     private func setHoverStage(_ stage: EdgeHoverGate.Stage) {
         switch stage {
         case .hidden: setExpanded(false)
-        case .queue: setExpanded(true)
+        case .expanded: setExpanded(true)
         case .lip:
             guard metrics?.hasNotch == false else { return }
             recoveringFromEdge = true

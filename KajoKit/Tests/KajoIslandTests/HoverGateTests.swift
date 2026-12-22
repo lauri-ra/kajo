@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-import KajoKit
+import KajoIsland
 
 private let start = Date(timeIntervalSince1970: 1_000_000)
 

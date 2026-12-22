@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-import KajoKit
+import KajoAgents
 
 /// These assert against real captured payloads, so they are the record of what
 /// Claude Code actually sends. A failure here most likely means the provider

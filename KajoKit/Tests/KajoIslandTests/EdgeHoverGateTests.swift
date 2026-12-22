@@ -1,12 +1,12 @@
 import Foundation
 import Testing
-import KajoKit
+import KajoIsland
 
 private let start = Date(timeIntervalSince1970: 1_000_000)
 
 @Suite("External edge recovery")
 struct EdgeHoverGateTests {
-    @Test func stationaryPointerRevealsLipAfterQuarterSecondThenQueueShortlyAfter() {
+    @Test func stationaryPointerRevealsLipAfterQuarterSecondThenExpandsShortlyAfter() {
         var gate = EdgeHoverGate()
         sample(&gate, at: 0, sensor: true)
         sample(&gate, at: 0.249, sensor: true)
@@ -17,7 +17,7 @@ struct EdgeHoverGateTests {
         sample(&gate, at: 0.399, sensor: true)
         #expect(gate.stage == .lip)
         sample(&gate, at: 0.401, sensor: true)
-        #expect(gate.stage == .queue)
+        #expect(gate.stage == .expanded)
     }
 
     @Test func movingDownOntoLipKeepsTheSecondDwell() {
@@ -27,13 +27,13 @@ struct EdgeHoverGateTests {
         sample(&gate, at: 0.3, lip: true)
         #expect(gate.stage == .lip)
         sample(&gate, at: 0.401, lip: true)
-        #expect(gate.stage == .queue)
+        #expect(gate.stage == .expanded)
     }
 
-    @Test func futureLipAndTravelCorridorCannotOpenHiddenQueue() {
+    @Test func futureLipAndTravelCorridorCannotExpandHiddenIsland() {
         var gate = EdgeHoverGate()
-        sample(&gate, at: 0, lip: true, queue: true)
-        sample(&gate, at: 3, lip: true, queue: true)
+        sample(&gate, at: 0, lip: true, expanded: true)
+        sample(&gate, at: 3, lip: true, expanded: true)
         #expect(gate.stage == .hidden)
         #expect(!gate.wantsSampling)
     }
@@ -61,27 +61,27 @@ struct EdgeHoverGateTests {
         sample(&gate, at: 0.69, lip: true)
         #expect(gate.stage == .lip)
         sample(&gate, at: 0.701, lip: true)
-        #expect(gate.stage == .queue)
+        #expect(gate.stage == .expanded)
     }
 
-    @Test func leavingLipRetractsWithoutOpeningQueue() {
+    @Test func leavingLipRetractsWithoutExpanding() {
         var gate = EdgeHoverGate()
         sample(&gate, at: 0, sensor: true)
         sample(&gate, at: 0.25, sensor: true)
-        sample(&gate, at: 0.45, queue: true)
-        sample(&gate, at: 0.81, queue: true)
+        sample(&gate, at: 0.45, expanded: true)
+        sample(&gate, at: 0.81, expanded: true)
         #expect(gate.stage == .hidden)
         #expect(!gate.wantsSampling)
     }
 
-    @Test func expandedQueueAllowsTravelAndClosesDirectlyToHidden() {
+    @Test func expandedIslandAllowsTravelAndClosesDirectlyToHidden() {
         var gate = EdgeHoverGate()
-        gate.openQueue()
-        sample(&gate, at: 0, queue: true)
-        sample(&gate, at: 5, queue: true)
-        #expect(gate.stage == .queue)
+        gate.openExpanded()
+        sample(&gate, at: 0, expanded: true)
+        sample(&gate, at: 5, expanded: true)
+        #expect(gate.stage == .expanded)
         sample(&gate, at: 6)
-        #expect(gate.stage == .queue)
+        #expect(gate.stage == .expanded)
         sample(&gate, at: 6.36)
         #expect(gate.stage == .hidden)
         #expect(!gate.wantsSampling)
@@ -98,8 +98,8 @@ struct EdgeHoverGateTests {
     }
 
     private func sample(_ gate: inout EdgeHoverGate, at time: TimeInterval,
-                        sensor: Bool = false, lip: Bool = false, queue: Bool = false) {
-        gate.update(pointerInSensor: sensor, pointerOnLip: lip, pointerInQueueRegion: queue,
+                        sensor: Bool = false, lip: Bool = false, expanded: Bool = false) {
+        gate.update(pointerInSensor: sensor, pointerOnLip: lip, pointerInExpandedRegion: expanded,
                     now: start.addingTimeInterval(time))
     }
 }

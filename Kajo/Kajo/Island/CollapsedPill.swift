@@ -1,4 +1,4 @@
-import KajoKit
+import KajoAgents
 import SwiftUI
 
 /// What the collapsed island says: one marker, one line, and a count of anything

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-import KajoKit
+import KajoAgents
 
 @Suite("AttentionItem identity")
 struct AttentionItemIDTests {

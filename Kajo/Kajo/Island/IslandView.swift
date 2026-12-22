@@ -1,4 +1,5 @@
-import KajoKit
+import KajoAgents
+import KajoIsland
 import SwiftUI
 
 /// Fixed AppKit stage, animated SwiftUI body. Text is laid out at its natural

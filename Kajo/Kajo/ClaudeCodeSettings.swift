@@ -1,5 +1,5 @@
 import AppKit
-import KajoKit
+import KajoAgents
 import Observation
 import SwiftUI
 

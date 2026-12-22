@@ -1,6 +1,6 @@
 import Foundation
 
-import KajoKit
+import KajoAgents
 
 /// Reads the captured provider payloads in `Tests/Fixtures/`.
 ///
@@ -11,7 +11,7 @@ import KajoKit
 /// unhandled-file warning appears.
 enum Fixture {
     static let claudeCodeDirectory = URL(filePath: #filePath)
-        .deletingLastPathComponent()  // KajoKitTests
+        .deletingLastPathComponent()  // KajoAgentsTests
         .deletingLastPathComponent()  // Tests
         .appending(path: "Fixtures/ClaudeCode")
 

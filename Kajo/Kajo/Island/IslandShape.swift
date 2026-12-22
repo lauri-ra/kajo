@@ -1,4 +1,4 @@
-import KajoKit
+import KajoAgents
 import SwiftUI
 
 /// Fixed numbers for the island's chrome.

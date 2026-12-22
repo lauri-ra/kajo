@@ -1,6 +1,6 @@
 # Local observation transport
 
-The `KajoKit` target defines `ObservationEnvelope` and validates provider JSON.
+The `KajoAgents` target defines `ObservationEnvelope` and validates provider JSON.
 The `KajoIPC` target owns Darwin socket I/O and has no AppKit dependency. The
 app delegate starts and stops one `ObservationListener`, stamps each envelope
 with its receipt time, and hands it to `ClaudeCodeIngest` on the main queue;

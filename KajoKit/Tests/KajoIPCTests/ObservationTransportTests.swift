@@ -1,6 +1,6 @@
 import Darwin
 import Foundation
-import KajoKit
+import KajoAgents
 import Synchronization
 import Testing
 @testable import KajoIPC

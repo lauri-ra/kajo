@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import KajoKit
+@testable import KajoAgents
 
 private let entrance = TransientPresentation.entranceDuration
 private let retreat = TransientPresentation.retreatDuration

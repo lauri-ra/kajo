@@ -1,6 +1,6 @@
 import Darwin
 import Foundation
-import KajoKit
+import KajoAgents
 
 public enum ObservationClient {
     /// `true` means the frame was written, not that the app processed it. Every

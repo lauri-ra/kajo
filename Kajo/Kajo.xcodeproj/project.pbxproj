@@ -7,7 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		CF14B0C23014024E007D3A5B /* KajoKit in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C13014024E007D3A5B /* KajoKit */; };
+		CF14B0C23014024E007D3A5B /* KajoAgents in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C13014024E007D3A5B /* KajoAgents */; };
+		CF14B0C93014024E007D3A5B /* KajoIsland in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C83014024E007D3A5B /* KajoIsland */; };
 		CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C33014024E007D3A5B /* KajoIPC */; };
 		CF14B0C63014024E007D3A5B /* kajo-observe in Embed Helpers */ = {isa = PBXBuildFile; productRef = CF14B0C53014024E007D3A5B /* kajo-observe */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -43,7 +44,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				CF14B0C23014024E007D3A5B /* KajoKit in Frameworks */,
+				CF14B0C23014024E007D3A5B /* KajoAgents in Frameworks */,
+				CF14B0C93014024E007D3A5B /* KajoIsland in Frameworks */,
 				CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -88,7 +90,8 @@
 			);
 			name = Kajo;
 			packageProductDependencies = (
-				CF14B0C13014024E007D3A5B /* KajoKit */,
+				CF14B0C13014024E007D3A5B /* KajoAgents */,
+				CF14B0C83014024E007D3A5B /* KajoIsland */,
 				CF14B0C33014024E007D3A5B /* KajoIPC */,
 				CF14B0C53014024E007D3A5B /* kajo-observe */,
 			);
@@ -365,9 +368,13 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = KajoIPC;
 		};
-		CF14B0C13014024E007D3A5B /* KajoKit */ = {
+		CF14B0C13014024E007D3A5B /* KajoAgents */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = KajoKit;
+			productName = KajoAgents;
+		};
+		CF14B0C83014024E007D3A5B /* KajoIsland */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KajoIsland;
 		};
 		CF14B0C53014024E007D3A5B /* kajo-observe */ = {
 			isa = XCSwiftPackageProductDependency;

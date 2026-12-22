@@ -1,5 +1,5 @@
 import KajoIPC
-import KajoKit
+import KajoAgents
 
 // A local hook and transport client. No output, no decision response, and exit
 // status zero even when flags are wrong, input is invalid, or an observation drops.

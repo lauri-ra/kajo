@@ -1,6 +1,6 @@
 import Testing
 
-import KajoKit
+import KajoAgents
 
 @Suite("AgentProvider")
 struct AgentProviderTests {

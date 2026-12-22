@@ -1,5 +1,5 @@
 import AppKit
-import KajoKit
+import KajoIsland
 
 /// Mouse observation never installs a clickable window over the recovery sensor
 /// or travel corridor. Local monitors return the original event unchanged.
@@ -45,11 +45,11 @@ final class HoverMonitor {
     func updateRegions(_ regions: [CGRect], body: CGRect?, sensor: CGRect = .zero,
                        lip: CGRect = .zero, usesEdgeRecovery: Bool) {
         if self.usesEdgeRecovery != usesEdgeRecovery {
-            let wasOpen = stage == .queue
+            let wasOpen = stage == .expanded
             gate.reset()
             edgeGate.reset()
             if wasOpen {
-                if usesEdgeRecovery { edgeGate.openQueue() } else { gate.open() }
+                if usesEdgeRecovery { edgeGate.openExpanded() } else { gate.open() }
             }
         }
         self.usesEdgeRecovery = usesEdgeRecovery
@@ -62,7 +62,7 @@ final class HoverMonitor {
     }
 
     func openFromMenu() {
-        if usesEdgeRecovery { edgeGate.openQueue() } else { gate.open() }
+        if usesEdgeRecovery { edgeGate.openExpanded() } else { gate.open() }
         waitingForEntry = true
         suppressedUntilLeave = false
         updateSamplingInterval()
@@ -103,7 +103,7 @@ final class HoverMonitor {
         if usesEdgeRecovery {
             edgeGate.update(pointerInSensor: HoverRegion.contains(point, in: sensor),
                             pointerOnLip: HoverRegion.contains(point, in: lip),
-                            pointerInQueueRegion: inside, now: .now)
+                            pointerInExpandedRegion: inside, now: .now)
         } else {
             gate.update(pointerIsInside: inside, now: .now)
         }
@@ -111,7 +111,7 @@ final class HoverMonitor {
     }
 
     private var stage: EdgeHoverGate.Stage {
-        usesEdgeRecovery ? edgeGate.stage : (gate.isOpen ? .queue : .hidden)
+        usesEdgeRecovery ? edgeGate.stage : (gate.isOpen ? .expanded : .hidden)
     }
 
     private func updateSamplingInterval() {

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-import KajoKit
+import KajoAgents
 
 /// Declaring `Codable` only proves it compiles, not that a value survives the
 /// trip. Packed flag sets in particular can encode in a shape that will not read

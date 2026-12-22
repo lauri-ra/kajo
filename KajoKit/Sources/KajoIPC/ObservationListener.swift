@@ -1,6 +1,6 @@
 import Darwin
 import Foundation
-import KajoKit
+import KajoAgents
 
 /// One frame per connection: a four-byte big-endian JSON byte count, then JSON.
 /// No response is sent. All descriptors and buffers belong to a private serial

@@ -5,21 +5,26 @@ let package = Package(
     name: "KajoKit",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "KajoKit", targets: ["KajoKit"]),
+        .library(name: "KajoIsland", targets: ["KajoIsland"]),
+        .library(name: "KajoAgents", targets: ["KajoAgents"]),
         .library(name: "KajoIPC", targets: ["KajoIPC"]),
         .executable(name: "kajo-observe", targets: ["KajoObserve"]),
     ],
     targets: [
-        .target(name: "KajoKit"),
-        .target(name: "KajoIPC", dependencies: ["KajoKit"]),
+        // The island must never learn about a feature, nor a feature about the
+        // island. Keeping both without dependencies makes the compiler check it.
+        .target(name: "KajoIsland"),
+        .target(name: "KajoAgents"),
+        .target(name: "KajoIPC", dependencies: ["KajoAgents"]),
         .executableTarget(
             name: "KajoObserve",
-            dependencies: ["KajoIPC", "KajoKit"],
+            dependencies: ["KajoIPC", "KajoAgents"],
             // Xcode may link the package as frameworks. Without this path the
             // copy in Kajo.app/Contents/Helpers cannot find them and never starts.
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
-        .testTarget(name: "KajoKitTests", dependencies: ["KajoKit"]),
-        .testTarget(name: "KajoIPCTests", dependencies: ["KajoIPC"]),
+        .testTarget(name: "KajoIslandTests", dependencies: ["KajoIsland"]),
+        .testTarget(name: "KajoAgentsTests", dependencies: ["KajoAgents", "KajoIsland"]),
+        .testTarget(name: "KajoIPCTests", dependencies: ["KajoIPC", "KajoAgents"]),
     ]
 )

@@ -1,5 +1,5 @@
 import Foundation
-import KajoKit
+import KajoAgents
 import Testing
 
 @Suite("Observation envelope")

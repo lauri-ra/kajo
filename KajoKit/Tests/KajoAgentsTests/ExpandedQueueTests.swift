@@ -1,7 +1,8 @@
 import Foundation
 import Testing
 
-import KajoKit
+import KajoAgents
+import KajoIsland
 
 private let now = Date(timeIntervalSince1970: 1_700_000_000)
 

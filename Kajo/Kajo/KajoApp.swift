@@ -4,7 +4,7 @@
 //
 
 import AppKit
-import KajoKit
+import KajoAgents
 import KajoIPC
 import OSLog
 import SwiftUI

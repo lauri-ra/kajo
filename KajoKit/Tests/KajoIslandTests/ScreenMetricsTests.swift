@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Testing
 
-import KajoKit
+import KajoIsland
 
 // MARK: - Fixtures
 
@@ -217,8 +217,8 @@ struct TransientIslandGeometryTests {
         for (index, elapsed) in [0.0, 0.25, 0.401].enumerated() {
             gate.update(pointerInSensor: HoverRegion.contains(point, in: screen.recoverySensor),
                         pointerOnLip: HoverRegion.contains(point, in: screen.recoveryLipFrame),
-                        pointerInQueueRegion: false, now: now.addingTimeInterval(elapsed))
-            #expect(gate.stage == [.hidden, .lip, .queue][index])
+                        pointerInExpandedRegion: false, now: now.addingTimeInterval(elapsed))
+            #expect(gate.stage == [.hidden, .lip, .expanded][index])
         }
     }
 

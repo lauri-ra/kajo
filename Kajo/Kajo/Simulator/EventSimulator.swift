@@ -1,5 +1,5 @@
 import Foundation
-import KajoKit
+import KajoAgents
 import Observation
 
 /// Fabricates provider events so the island can be driven by hand.

@@ -1,11 +1,11 @@
 import Foundation
-import KajoKit
+import KajoAgents
 import Observation
 
 /// The one piece of mutable state in the app: what Kajo currently believes about
 /// every agent, and what the island should therefore say.
 ///
-/// Everything that decides anything lives in KajoKit as a pure function, so this
+/// Everything that decides anything lives in KajoAgents as a pure function, so this
 /// type only does the three things a pure function cannot — hold the state
 /// between events, supply the clock, and tell the interface something changed.
 @Observable

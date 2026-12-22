@@ -1,4 +1,4 @@
-import KajoKit
+import KajoAgents
 import SwiftUI
 
 /// The menu-bar half of the simulator: one item per branch the island can take.

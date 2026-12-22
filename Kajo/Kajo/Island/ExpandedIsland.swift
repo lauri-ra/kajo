@@ -1,4 +1,4 @@
-import KajoKit
+import KajoAgents
 import SwiftUI
 
 /// The sizes the expanded island is built from.
