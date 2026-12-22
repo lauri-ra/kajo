@@ -19,8 +19,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = AttentionStore()
     let settings = NotificationSettings()
     let claudeCodeHooks = ClaudeCodeHooks()
+    let displays = DisplaySelection()
     private(set) lazy var simulator = EventSimulator(store: store)
-    private(set) lazy var island = IslandController(store: store, settings: settings)
+    private(set) lazy var island = IslandController(store: store, settings: settings, displays: displays)
     private var observationListener: ObservationListener?
     private var claudeCodeIngest = ClaudeCodeIngest()
 
@@ -72,12 +73,12 @@ struct KajoApp: App {
                  : "\(delegate.store.blockedCount) waiting for attention")
 
             Menu("Display") {
-                Button(delegate.island.selectedDisplayID == nil ? "✓ System main display" : "System main display") {
-                    delegate.island.selectDisplay(nil)
+                Button(delegate.displays.selectedID == nil ? "✓ System main display" : "System main display") {
+                    delegate.displays.select(nil)
                 }
-                ForEach(delegate.island.displays) { display in
-                    Button((delegate.island.selectedDisplayID == display.id ? "✓ " : "") + display.name) {
-                        delegate.island.selectDisplay(display.id)
+                ForEach(delegate.displays.available) { display in
+                    Button((delegate.displays.selectedID == display.id ? "✓ " : "") + display.name) {
+                        delegate.displays.select(display.id)
                     }
                 }
             }

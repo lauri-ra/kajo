@@ -1,20 +1,11 @@
-import KajoAgents
+import KajoIsland
 import SwiftUI
 
 /// Fixed numbers for the island's chrome.
 enum IslandChrome {
 
-    /// How far the shape flares past its body where it meets the screen's edge.
-    static let shoulder: CGFloat = 11
-
-    /// Transparent room for the shadow to blur into. The hosting view clips its
-    /// content, so without this the blur stops dead at the island's edge.
-    static let shadowMargin: CGFloat = 20
-
-    static let durationScale = TransientPresentation.motionDurationScale
-    static let widenDelay = 0.12 * durationScale
-    static let retreatTravelDelay = 0.14 * durationScale
-    static let contentRevealDelay = 0.18 * durationScale
+    static let shoulder = IslandLayout.shoulder
+    static let durationScale = IslandMotion.durationScale
 
     static let motion: Animation = .spring(response: 0.34 * durationScale, dampingFraction: 0.82)
     static let widthMotion: Animation = .spring(response: 0.22 * durationScale, dampingFraction: 1)

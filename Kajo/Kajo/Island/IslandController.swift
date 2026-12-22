@@ -1,18 +1,10 @@
 import AppKit
 import KajoAgents
 import KajoIsland
-import Observation
 import SwiftUI
 
-@Observable
 final class IslandController {
-    struct Display: Identifiable {
-        let id: UInt32
-        let name: String
-    }
-    private(set) var displays: [Display] = []
-    private(set) var selectedDisplayID: UInt32?
-
+    private let displays: DisplaySelection
     private let store: AttentionStore
     private let settings: NotificationSettings
     private var panel: NotchPanel?
@@ -23,14 +15,15 @@ final class IslandController {
     private var presentation = TransientPresentation()
     private var metrics: ScreenMetrics?
     private var ticker: Task<Void, Never>?
-    private var reduceMotion = false
+    private var motion = IslandMotion.standard
     /// A manual external recovery grows from the edge through lip, queue, and
     /// retreat. Automatic notifications continue to use the detached capsule.
     private var recoveringFromEdge = false
 
-    init(store: AttentionStore, settings: NotificationSettings) {
+    init(store: AttentionStore, settings: NotificationSettings, displays: DisplaySelection) {
         self.store = store
         self.settings = settings
+        self.displays = displays
         island = NSHostingView(rootView: IslandView(
             state: .idle, queue: ExpandedQueue(), bodyWidth: 36, bodyHeight: 36,
             topInset: 0, offset: -56, edgeAttached: false, visible: false,
@@ -59,6 +52,7 @@ final class IslandController {
             self?.update(snapshot: snapshot, arrivals: arrivals, now: now)
         }
         settings.onChange = { [weak self] in self?.tick() }
+        displays.onChange = { [weak self] in self?.displayConfigurationChanged() }
         displayConfigurationChanged()
         hover?.start()
     }
@@ -68,11 +62,6 @@ final class IslandController {
         hover?.openFromMenu()
     }
 
-    func selectDisplay(_ id: UInt32?) {
-        selectedDisplayID = id
-        displayConfigurationChanged()
-    }
-
     private func setHoverStage(_ stage: EdgeHoverGate.Stage) {
         switch stage {
         case .hidden: setExpanded(false)
@@ -80,7 +69,7 @@ final class IslandController {
         case .lip:
             guard metrics?.hasNotch == false else { return }
             recoveringFromEdge = true
-            metrics = ScreenMetrics.forIsland(displayID: selectedDisplayID)
+            metrics = displays.metrics
             presentation.showLip(now: .now)
             layOut(now: .now)
             scheduleClock()
@@ -93,7 +82,7 @@ final class IslandController {
         if expanded {
             // Freeze the menu-bar anchor for this interaction.
             if presentation.phase != .lip {
-                metrics = ScreenMetrics.forIsland(displayID: selectedDisplayID)
+                metrics = displays.metrics
             }
             presentation.openQueue(now: now)
         } else {
@@ -105,13 +94,8 @@ final class IslandController {
     }
 
     @objc private func displayConfigurationChanged(_ notification: Notification? = nil) {
-        displays = NSScreen.screens.compactMap { screen in
-            ScreenMetrics.screenID(screen).map { Display(id: $0, name: screen.localizedName) }
-        }
-        if let selectedDisplayID, !displays.contains(where: { $0.id == selectedDisplayID }) {
-            self.selectedDisplayID = nil
-        }
-        let nextMetrics = ScreenMetrics.forIsland(displayID: selectedDisplayID)
+        displays.refresh()
+        let nextMetrics = displays.metrics
         // Auto-hide changes visibleFrame as the pointer reaches the sensor.
         // Preserve an in-progress dwell, and freeze any visible presentation's
         // anchor. Only physical geometry changes should reset the hover gate.
@@ -129,7 +113,7 @@ final class IslandController {
         hover?.reset()
         queue.update(buckets: store.buckets, isExpanded: false)
         metrics = nextMetrics
-        reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        motion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .reduced : .standard
         layOut(now: .now)
         scheduleClock()
     }
@@ -139,10 +123,10 @@ final class IslandController {
     private func update(snapshot: NotificationSnapshot, arrivals: Set<String>, now: Date) {
         let oldPhase = presentation.phase
         presentation.update(snapshot: snapshot, arrivals: arrivals, preferences: settings.preferences,
-                            now: now, motionDuration: reduceMotion ? 0.16 : TransientPresentation.entranceDuration)
+                            now: now, motionDuration: motion.entrance)
         if presentation.phase == .entering || presentation.phase == .absent { recoveringFromEdge = false }
         if oldPhase == .absent && presentation.phase == .entering {
-            metrics = ScreenMetrics.forIsland(displayID: selectedDisplayID)
+            metrics = displays.metrics
         }
         queue.update(buckets: store.buckets, isExpanded: presentation.phase == .expanded)
         layOut(now: now)
@@ -168,66 +152,30 @@ final class IslandController {
             hover?.updateRegions([], body: nil, usesEdgeRecovery: false)
             return
         }
+        let layout = IslandLayout(
+            on: metrics,
+            phase: IslandPresentation.Phase(presentation.phase),
+            elapsed: now.timeIntervalSince(presentation.phaseStartedAt ?? now),
+            motion: motion,
+            expandedSize: CGSize(width: ExpandedIslandMetrics.width, height: ExpandedIslandMetrics.drop(for: queue)),
+            maxExpandedWidth: ExpandedIslandMetrics.width,
+            growsFromEdge: recoveringFromEdge
+        )
         let panel = existingPanel(framedTo: metrics.frame)
-        let notched = metrics.hasNotch
-        let expanded = queue.isExpanded
-        let phase = presentation.phase
-        let lipVisible = phase == .lip
-        // Prepare the invisible edge shape while idle so revealing the lip
-        // animates down from zero height at the physical screen edge.
-        let edgeAttached = notched || recoveringFromEdge || phase == .absent
-        let elapsed = now.timeIntervalSince(presentation.phaseStartedAt ?? now)
-        let visible = phase != .absent
-        let openingCircle = phase == .entering && elapsed < IslandChrome.widenDelay
-        let retreating = phase == .exiting
-        let compactHeight: CGFloat = notched ? 24 : 36
-        let fullWidth = expanded ? ExpandedIslandMetrics.width
-            : (lipVisible || recoveringFromEdge ? metrics.recoveryLipFrame.width : max(280, metrics.notchFrame?.width ?? 0))
-        let fullHeight = expanded ? min(ExpandedIslandMetrics.drop(for: queue), metrics.frame.height - 120)
-            : (lipVisible ? metrics.recoveryLipFrame.height : compactHeight)
-        let settled = recoveringFromEdge
-            ? metrics.edgeAttachedFrame(width: fullWidth, height: fullHeight)
-            : metrics.transientBodyFrame(width: fullWidth, height: fullHeight)
-        let topInset = metrics.notchFrame?.height ?? 0
-        let offscreen = !visible || (retreating && elapsed >= IslandChrome.retreatTravelDelay)
-        let width: CGFloat = reduceMotion ? fullWidth : edgeAttached
-            ? (visible && !retreating ? fullWidth : metrics.notchFrame?.width ?? 180)
-            : (openingCircle || retreating || !visible ? 36 : fullWidth)
-        let height: CGFloat = reduceMotion ? fullHeight : edgeAttached
-            ? (visible && !retreating ? fullHeight : 0) : fullHeight
-        let offset: CGFloat = edgeAttached ? 0 : (offscreen && !reduceMotion ? -56 : metrics.frame.maxY - settled.maxY)
-        let contentVisible = expanded || phase == .notifying
-            || (phase == .entering && elapsed >= (reduceMotion ? 0 : IslandChrome.contentRevealDelay))
-
-        // This stage remains fixed even as rows change. Oversized queues scroll.
-        let stageWidth = max(ExpandedIslandMetrics.width, metrics.notchFrame?.width ?? 0)
-            + 2 * (IslandChrome.shoulder + IslandChrome.shadowMargin)
-        let center = metrics.notchFrame?.midX ?? metrics.frame.midX
         container.frame = CGRect(origin: .zero, size: metrics.frame.size)
-        let stage = CGRect(x: center - metrics.frame.minX - stageWidth / 2, y: 0,
-                           width: stageWidth, height: metrics.frame.height)
-        if island.frame != stage { island.frame = stage }
+        if island.frame != layout.stage { island.frame = layout.stage }
         let view = IslandView(
-            state: presentation.headline, queue: queue, bodyWidth: width, bodyHeight: height,
-            topInset: topInset, offset: offset, edgeAttached: edgeAttached,
-            visible: visible && (!reduceMotion || !retreating), contentVisible: contentVisible,
-            reduceMotion: reduceMotion
+            state: presentation.headline, queue: queue,
+            bodyWidth: layout.bodySize.width, bodyHeight: layout.bodySize.height,
+            topInset: layout.topInset, offset: layout.offset, edgeAttached: layout.isEdgeAttached,
+            visible: layout.isVisible, contentVisible: layout.isContentVisible, reduceMotion: motion.isReduced
         )
         if island.rootView != view { island.rootView = view }
 
-        // Motion, shadows, the hidden sensor, and the travel corridor own no clicks.
-        let interactive = phase == .notifying || expanded
-        let body = interactive || lipVisible || (phase == .entering && contentVisible) ? settled : nil
-        container.interactiveRects = interactive ? [settled.offsetBy(dx: -metrics.frame.minX, dy: -metrics.frame.minY)] : []
-        panel.ignoresMouseEvents = !interactive
-        var regions = [metrics.recoverySensor]
-        if let body {
-            regions.append(body.insetBy(dx: -4, dy: -4))
-            regions.append(metrics.hoverCorridor(to: body))
-        }
-        let usesEdgeRecovery = !notched && (phase == .absent || recoveringFromEdge)
-        hover?.updateRegions(regions, body: body, sensor: metrics.recoverySensor,
-                             lip: metrics.recoveryLipFrame, usesEdgeRecovery: usesEdgeRecovery)
+        container.interactiveRects = layout.clickRegion.map { [$0] } ?? []
+        panel.ignoresMouseEvents = layout.clickRegion == nil
+        hover?.updateRegions(layout.hoverRegions, body: layout.hoverBody, sensor: metrics.recoverySensor,
+                             lip: metrics.recoveryLipFrame, usesEdgeRecovery: layout.usesEdgeRecovery)
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
@@ -240,5 +188,20 @@ final class IslandController {
         panel.contentView = container
         self.panel = panel
         return panel
+    }
+}
+
+/// Bridges the old presentation to the shared layout until agents use
+/// `IslandPresentation` directly.
+private extension IslandPresentation.Phase {
+    init(_ phase: TransientPresentation.Phase) {
+        self = switch phase {
+        case .absent: .absent
+        case .entering: .entering
+        case .notifying: .compact
+        case .lip: .lip
+        case .expanded: .expanded
+        case .exiting: .exiting
+        }
     }
 }
