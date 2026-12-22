@@ -68,12 +68,17 @@ final class IslandController {
         container.addSubview(island)
         preferences.onChange = { [weak self] in
             guard let self else { return }
-            change { $0.apply(self.preferences.settings, now: $1) }
+            let before = presentation.settings, after = preferences.settings
+            change { $0.apply(after, now: $1) }
+            for activity in activities where before.isEnabled(activity.id) != after.isEnabled(activity.id) {
+                activity.enabledDidChange(after.isEnabled(activity.id))
+            }
         }
         displays.onChange = { [weak self] in self?.displayConfigurationChanged() }
         displayConfigurationChanged()
         hover?.start()
         swipe?.start()
+        for activity in activities { activity.enabledDidChange(preferences.settings.isEnabled(activity.id)) }
     }
 
     /// Opens an activity on request, such as from the menu.

@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "KajoIsland", targets: ["KajoIsland"]),
         .library(name: "KajoAgents", targets: ["KajoAgents"]),
+        .library(name: "KajoMusic", targets: ["KajoMusic"]),
         .library(name: "KajoIPC", targets: ["KajoIPC"]),
         .executable(name: "kajo-observe", targets: ["KajoObserve"]),
     ],
@@ -15,6 +16,7 @@ let package = Package(
         // island. Keeping both without dependencies makes the compiler check it.
         .target(name: "KajoIsland"),
         .target(name: "KajoAgents"),
+        .target(name: "KajoMusic"),
         .target(name: "KajoIPC", dependencies: ["KajoAgents"]),
         .executableTarget(
             name: "KajoObserve",
@@ -25,6 +27,7 @@ let package = Package(
         ),
         .testTarget(name: "KajoIslandTests", dependencies: ["KajoIsland"]),
         .testTarget(name: "KajoAgentsTests", dependencies: ["KajoAgents", "KajoIsland"]),
+        .testTarget(name: "KajoMusicTests", dependencies: ["KajoMusic"]),
         .testTarget(name: "KajoIPCTests", dependencies: ["KajoIPC", "KajoAgents"]),
     ]
 )

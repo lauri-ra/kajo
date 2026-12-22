@@ -23,8 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let displays = DisplaySelection()
     private(set) lazy var simulator = EventSimulator(store: store)
     private(set) lazy var agents = AgentActivity(store: store, settings: settings)
+    let music = MusicActivity()
     let demo = DemoActivity()
-    private lazy var activities: [any IslandActivity] = [agents, demo]
+    private lazy var activities: [any IslandActivity] = [agents, music, demo]
     private(set) lazy var activityPreferences = ActivityPreferences(activities: activities)
     private(set) lazy var island = IslandController(displays: displays, activities: activities,
                                                     preferences: activityPreferences)
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.start()
         agents.start(on: island)
+        music.start(on: island)
         demo.start(on: island)
         island.start()
         let logger = Logger(subsystem: "com.lauri-ra.Kajo", category: "Observation")

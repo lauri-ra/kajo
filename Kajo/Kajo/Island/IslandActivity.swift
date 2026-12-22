@@ -18,9 +18,17 @@ protocol IslandActivity: AnyObject {
     /// The widest this activity ever expands. Zero if it does not.
     var expandedWidth: CGFloat { get }
 
+    /// Called at launch and whenever the user switches the activity on or off,
+    /// so it can stop work nobody will see.
+    func enabledDidChange(_ isEnabled: Bool)
+
     func compactView(for content: IslandPresentation.Content) -> AnyView
     func expandedView() -> AnyView
     func expandedViewDidChange(isOpen: Bool, now: Date)
+}
+
+extension IslandActivity {
+    func enabledDidChange(_ isEnabled: Bool) {}
 }
 
 /// One activity's view with enough identity to tell whether it changed.
