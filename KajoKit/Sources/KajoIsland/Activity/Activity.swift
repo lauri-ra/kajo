@@ -1,0 +1,107 @@
+import CoreGraphics
+import Foundation
+
+/// Names one feature, such as agents or music. The island never interprets it.
+public struct ActivityID: RawRepresentable, Hashable, Sendable {
+    public let rawValue: String
+
+    public init(rawValue: String) { self.rawValue = rawValue }
+}
+
+/// Where compact content sits. Sizes are declared up front because click regions
+/// are placed before anything is drawn.
+public enum CompactLayout: Equatable, Sendable {
+    case belowNotch(width: CGFloat, height: CGFloat)
+    case besideNotch(leading: CGFloat, trailing: CGFloat)
+}
+
+/// A short appearance. An activity offers at most one at a time and decides for
+/// itself which of its items deserves it.
+public struct IslandAlert: Equatable, Sendable, Identifiable {
+    /// Compared between activities.
+    public enum Urgency: Int, Comparable, Sendable {
+        case passive, urgent
+
+        public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    public let id: String
+    public let urgency: Urgency
+
+    /// Compared only with alerts from the same activity. Higher is stronger.
+    public let rank: Int
+    public let hold: TimeInterval
+    public let expiresAt: Date?
+
+    /// For feedback the user causes, such as volume. A burst of agent events
+    /// must leave this off, or it could hold the island open.
+    public let repeatExtendsHold: Bool
+    public let layout: CompactLayout
+
+    public init(
+        id: String,
+        urgency: Urgency,
+        rank: Int = 0,
+        hold: TimeInterval,
+        expiresAt: Date? = nil,
+        repeatExtendsHold: Bool = false,
+        layout: CompactLayout
+    ) {
+        self.id = id
+        self.urgency = urgency
+        self.rank = rank
+        self.hold = hold
+        self.expiresAt = expiresAt
+        self.repeatExtendsHold = repeatExtendsHold
+        self.layout = layout
+    }
+
+    func isExpired(at now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
+}
+
+/// Content that stays for as long as the activity offers it.
+public struct OngoingContent: Equatable, Sendable {
+    public let startedAt: Date
+    public let layout: CompactLayout
+
+    public init(startedAt: Date, layout: CompactLayout) {
+        self.startedAt = startedAt
+        self.layout = layout
+    }
+}
+
+public struct ExpandedContent: Equatable, Sendable {
+    public let size: CGSize
+
+    /// Whether there is something worth switching to right now.
+    public let hasContent: Bool
+
+    /// Whether hovering an empty island may open this activity.
+    public let expandsWhenIdle: Bool
+
+    public init(size: CGSize, hasContent: Bool, expandsWhenIdle: Bool = false) {
+        self.size = size
+        self.hasContent = hasContent
+        self.expandsWhenIdle = expandsWhenIdle
+    }
+}
+
+/// The user's choices between activities. Choices within one belong to it.
+public struct ActivitySettings: Equatable, Sendable {
+    public var order: [ActivityID]
+    public var disabled: Set<ActivityID>
+
+    public init(order: [ActivityID] = [], disabled: Set<ActivityID> = []) {
+        self.order = order
+        self.disabled = disabled
+    }
+
+    func isEnabled(_ id: ActivityID) -> Bool { !disabled.contains(id) }
+
+    /// Activities the user has not ordered come last, in a stable order.
+    func precedes(_ a: ActivityID, _ b: ActivityID) -> Bool? {
+        let left = order.firstIndex(of: a) ?? order.count
+        let right = order.firstIndex(of: b) ?? order.count
+        return left == right ? nil : left < right
+    }
+}
