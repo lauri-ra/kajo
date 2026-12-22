@@ -10,6 +10,7 @@
 		CF14B0C23014024E007D3A5B /* KajoAgents in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C13014024E007D3A5B /* KajoAgents */; };
 		CF14B0C93014024E007D3A5B /* KajoIsland in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C83014024E007D3A5B /* KajoIsland */; };
 		CF14B0D13014024E007D3A5B /* KajoMusic in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0D03014024E007D3A5B /* KajoMusic */; };
+		CF14B0D43014024E007D3A5B /* KajoBattery in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0D53014024E007D3A5B /* KajoBattery */; };
 		CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C33014024E007D3A5B /* KajoIPC */; };
 		CF14B0C63014024E007D3A5B /* kajo-observe in Embed Helpers */ = {isa = PBXBuildFile; productRef = CF14B0C53014024E007D3A5B /* kajo-observe */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -48,6 +49,7 @@
 				CF14B0C23014024E007D3A5B /* KajoAgents in Frameworks */,
 				CF14B0C93014024E007D3A5B /* KajoIsland in Frameworks */,
 				CF14B0D13014024E007D3A5B /* KajoMusic in Frameworks */,
+				CF14B0D43014024E007D3A5B /* KajoBattery in Frameworks */,
 				CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -95,6 +97,7 @@
 				CF14B0C13014024E007D3A5B /* KajoAgents */,
 				CF14B0C83014024E007D3A5B /* KajoIsland */,
 				CF14B0D03014024E007D3A5B /* KajoMusic */,
+				CF14B0D53014024E007D3A5B /* KajoBattery */,
 				CF14B0C33014024E007D3A5B /* KajoIPC */,
 				CF14B0C53014024E007D3A5B /* kajo-observe */,
 			);
@@ -384,6 +387,10 @@
 		CF14B0D03014024E007D3A5B /* KajoMusic */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = KajoMusic;
+		};
+		CF14B0D53014024E007D3A5B /* KajoBattery */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KajoBattery;
 		};
 		CF14B0C53014024E007D3A5B /* kajo-observe */ = {
 			isa = XCSwiftPackageProductDependency;

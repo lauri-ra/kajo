@@ -5,6 +5,7 @@
 
 import AppKit
 import KajoAgents
+import KajoBattery
 import KajoIPC
 import KajoIsland
 import OSLog
@@ -24,8 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var simulator = EventSimulator(store: store)
     private(set) lazy var agents = AgentActivity(store: store, settings: settings)
     let music = MusicActivity()
+    let battery = BatteryActivity()
     let demo = DemoActivity()
-    private lazy var activities: [any IslandActivity] = [agents, music, demo]
+    private lazy var activities: [any IslandActivity] = [agents, music, battery, demo]
     private(set) lazy var activityPreferences = ActivityPreferences(activities: activities)
     private(set) lazy var island = IslandController(displays: displays, activities: activities,
                                                     preferences: activityPreferences)
@@ -36,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.start()
         agents.start(on: island)
         music.start(on: island)
+        battery.start(on: island)
         demo.start(on: island)
         island.start()
         let logger = Logger(subsystem: "com.lauri-ra.Kajo", category: "Observation")
@@ -98,6 +101,11 @@ struct KajoApp: App {
             Menu("Simulator") {
                 Toggle("Show ongoing demo activity",
                        isOn: Binding { delegate.demo.isRunning } set: { delegate.demo.setRunning($0) })
+                Menu("Battery") {
+                    Button("Plug in") { delegate.battery.simulate(.pluggedIn) }
+                    Button("Unplug") { delegate.battery.simulate(.unplugged) }
+                    Button("Run low") { delegate.battery.simulate(.low) }
+                }
                 Divider()
                 SimulatorMenu(store: delegate.store, simulator: delegate.simulator)
             }
