@@ -9,7 +9,22 @@
 /* Begin PBXBuildFile section */
 		CF14B0C23014024E007D3A5B /* KajoKit in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C13014024E007D3A5B /* KajoKit */; };
 		CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C33014024E007D3A5B /* KajoIPC */; };
+		CF14B0C63014024E007D3A5B /* kajo-observe in Embed Helpers */ = {isa = PBXBuildFile; productRef = CF14B0C53014024E007D3A5B /* kajo-observe */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CF14B0C73014024E007D3A5B /* Embed Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				CF14B0C63014024E007D3A5B /* kajo-observe in Embed Helpers */,
+			);
+			name = "Embed Helpers";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		CF14B0AD3014024E007D3A5B /* Kajo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kajo.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -62,6 +77,7 @@
 				CF14B0A93014024E007D3A5B /* Sources */,
 				CF14B0AA3014024E007D3A5B /* Frameworks */,
 				CF14B0AB3014024E007D3A5B /* Resources */,
+				CF14B0C73014024E007D3A5B /* Embed Helpers */,
 			);
 			buildRules = (
 			);
@@ -74,6 +90,7 @@
 			packageProductDependencies = (
 				CF14B0C13014024E007D3A5B /* KajoKit */,
 				CF14B0C33014024E007D3A5B /* KajoIPC */,
+				CF14B0C53014024E007D3A5B /* kajo-observe */,
 			);
 			productName = Kajo;
 			productReference = CF14B0AD3014024E007D3A5B /* Kajo.app */;
@@ -351,6 +368,10 @@
 		CF14B0C13014024E007D3A5B /* KajoKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = KajoKit;
+		};
+		CF14B0C53014024E007D3A5B /* kajo-observe */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = "kajo-observe";
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

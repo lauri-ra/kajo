@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let store = AttentionStore()
     let settings = NotificationSettings()
+    let claudeCodeHooks = ClaudeCodeHooks()
     private(set) lazy var simulator = EventSimulator(store: store)
     private(set) lazy var island = IslandController(store: store, settings: settings)
     private var observationListener: ObservationListener?
@@ -49,7 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Codex envelopes produce no events until its ingest exists.
     private func ingest(_ envelope: ObservationEnvelope, receivedAt: Date) {
-        store.apply(claudeCodeIngest.events(from: envelope, receivedAt: receivedAt))
+        let events = claudeCodeIngest.events(from: envelope, receivedAt: receivedAt)
+        store.apply(events)
+        for event in events { claudeCodeHooks.didIngest(event) }
     }
 }
 
@@ -78,7 +81,7 @@ struct KajoApp: App {
                     }
                 }
             }
-            SettingsLink { Text("Notifications…") }
+            SettingsLink { Text("Settings…") }
 
             Menu("Simulator") {
                 SimulatorMenu(store: delegate.store, simulator: delegate.simulator)
@@ -96,7 +99,12 @@ struct KajoApp: App {
                     ? "Kajo, \(delegate.store.blockedCount) items waiting" : "Kajo")
         }
         Settings {
-            NotificationSettingsView(settings: delegate.settings)
+            TabView {
+                NotificationSettingsView(settings: delegate.settings)
+                    .tabItem { Label("Notifications", systemImage: "bell") }
+                ClaudeCodeSettingsView(hooks: delegate.claudeCodeHooks)
+                    .tabItem { Label("Claude Code", systemImage: "terminal") }
+            }
         }
     }
 }

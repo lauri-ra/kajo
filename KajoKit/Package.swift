@@ -12,7 +12,13 @@ let package = Package(
     targets: [
         .target(name: "KajoKit"),
         .target(name: "KajoIPC", dependencies: ["KajoKit"]),
-        .executableTarget(name: "KajoObserve", dependencies: ["KajoIPC", "KajoKit"]),
+        .executableTarget(
+            name: "KajoObserve",
+            dependencies: ["KajoIPC", "KajoKit"],
+            // Xcode may link the package as frameworks. Without this path the
+            // copy in Kajo.app/Contents/Helpers cannot find them and never starts.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
+        ),
         .testTarget(name: "KajoKitTests", dependencies: ["KajoKit"]),
         .testTarget(name: "KajoIPCTests", dependencies: ["KajoIPC"]),
     ]
