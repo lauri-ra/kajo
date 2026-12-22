@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// Names one feature, such as agents or music. The island never interprets it.
-public struct ActivityID: RawRepresentable, Hashable, Sendable {
+public struct ActivityID: RawRepresentable, Hashable, Codable, Sendable {
     public let rawValue: String
 
     public init(rawValue: String) { self.rawValue = rawValue }
@@ -94,7 +94,7 @@ public struct ExpandedContent: Equatable, Sendable {
 }
 
 /// The user's choices between activities. Choices within one belong to it.
-public struct ActivitySettings: Equatable, Sendable {
+public struct ActivitySettings: Equatable, Codable, Sendable {
     public var order: [ActivityID]
     public var disabled: Set<ActivityID>
 
@@ -103,7 +103,22 @@ public struct ActivitySettings: Equatable, Sendable {
         self.disabled = disabled
     }
 
-    func isEnabled(_ id: ActivityID) -> Bool { !disabled.contains(id) }
+    public func isEnabled(_ id: ActivityID) -> Bool { !disabled.contains(id) }
+
+    /// Adds activities the user has not seen before at the end, switched on.
+    public func including(_ ids: [ActivityID]) -> Self {
+        var result = self
+        result.order += ids.filter { !order.contains($0) }
+        return result
+    }
+
+    /// Moves within the listed activities. Any others keep their settings but
+    /// go last, since the user cannot see where they are.
+    public mutating func move(_ id: ActivityID, to index: Int, among listed: [ActivityID]) {
+        var moved = listed.filter { $0 != id }
+        moved.insert(id, at: min(max(0, index), moved.count))
+        order = moved + order.filter { !moved.contains($0) }
+    }
 
     /// Activities the user has not ordered come last, in a stable order.
     func precedes(_ a: ActivityID, _ b: ActivityID) -> Bool? {

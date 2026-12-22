@@ -6,6 +6,7 @@
 import AppKit
 import KajoAgents
 import KajoIPC
+import KajoIsland
 import OSLog
 import SwiftUI
 
@@ -23,7 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var simulator = EventSimulator(store: store)
     private(set) lazy var agents = AgentActivity(store: store, settings: settings)
     let demo = DemoActivity()
-    private(set) lazy var island = IslandController(displays: displays, activities: [agents, demo])
+    private lazy var activities: [any IslandActivity] = [agents, demo]
+    private(set) lazy var activityPreferences = ActivityPreferences(activities: activities)
+    private(set) lazy var island = IslandController(displays: displays, activities: activities,
+                                                    preferences: activityPreferences)
     private var observationListener: ObservationListener?
     private var claudeCodeIngest = ClaudeCodeIngest()
 
@@ -72,6 +76,7 @@ struct KajoApp: App {
         MenuBarExtra {
             Button("Show queue") { delegate.island.expand(delegate.agents.id) }
                 .accessibilityLabel("Show Kajo attention queue")
+                .disabled(!delegate.activityPreferences.settings.isEnabled(delegate.agents.id))
             Text(delegate.store.blockedCount == 0
                  ? "Nothing blocked"
                  : "\(delegate.store.blockedCount) waiting for attention")
@@ -108,6 +113,8 @@ struct KajoApp: App {
         }
         Settings {
             TabView {
+                ActivitySettingsView(preferences: delegate.activityPreferences)
+                    .tabItem { Label("Activities", systemImage: "square.stack") }
                 NotificationSettingsView(settings: delegate.settings)
                     .tabItem { Label("Notifications", systemImage: "bell") }
                 ClaudeCodeSettingsView(hooks: delegate.claudeCodeHooks)

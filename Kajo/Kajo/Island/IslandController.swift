@@ -7,7 +7,8 @@ import SwiftUI
 final class IslandController {
     private let displays: DisplaySelection
     private let activities: [any IslandActivity]
-    private var presentation = IslandPresentation()
+    private let preferences: ActivityPreferences
+    private var presentation: IslandPresentation
 
     private var panel: NotchPanel?
     private let container = PassthroughContainerView()
@@ -34,9 +35,11 @@ final class IslandController {
     private var isSwitching = false
     private var drawnRevision = -1
 
-    init(displays: DisplaySelection, activities: [any IslandActivity]) {
+    init(displays: DisplaySelection, activities: [any IslandActivity], preferences: ActivityPreferences) {
         self.displays = displays
         self.activities = activities
+        self.preferences = preferences
+        presentation = IslandPresentation(settings: preferences.settings)
         hover = HoverMonitor(onChange: { [weak self] stage in
             self?.setHoverStage(stage)
         }, onHover: { [weak self] inside in
@@ -63,6 +66,10 @@ final class IslandController {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displayConfigurationChanged),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         container.addSubview(island)
+        preferences.onChange = { [weak self] in
+            guard let self else { return }
+            change { $0.apply(self.preferences.settings, now: $1) }
+        }
         displays.onChange = { [weak self] in self?.displayConfigurationChanged() }
         displayConfigurationChanged()
         hover?.start()
