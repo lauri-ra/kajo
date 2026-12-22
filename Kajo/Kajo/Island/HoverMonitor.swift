@@ -18,6 +18,8 @@ final class HoverMonitor {
     private var waitingForEntry = false
     private var suppressedUntilLeave = false
     private var wasOverBody = false
+    private static let clicks: Set<NSEvent.EventType> = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+
     private let onChange: (EdgeHoverGate.Stage) -> Void
     private let onHover: (Bool) -> Void
     private let onOutsideClick: () -> Void
@@ -33,7 +35,13 @@ final class HoverMonitor {
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged,
                                          .leftMouseDown, .rightMouseDown, .otherMouseDown]
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            MainActor.assumeIsolated { self?.receive(event) }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // Global monitors only see clicks meant for other apps. Someone
+                // using what lies beneath the island should not have it open.
+                if Self.clicks.contains(event.type), self.stage == .hidden { self.reset() }
+                self.receive(event)
+            }
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
             MainActor.assumeIsolated { self?.receive(event) }
@@ -78,7 +86,7 @@ final class HoverMonitor {
     }
 
     private func receive(_ event: NSEvent) {
-        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
+        if Self.clicks.contains(event.type),
            body.map({ HoverRegion.contains(NSEvent.mouseLocation, in: $0) }) != true {
             onOutsideClick()
         }

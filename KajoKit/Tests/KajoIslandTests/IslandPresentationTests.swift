@@ -7,7 +7,7 @@ private let origin = Date(timeIntervalSince1970: 10_000)
 private let motion = IslandMotion.standard
 private let quiet = IslandPresentation.quietDuration
 private let pill = CompactLayout.belowNotch(width: 280, height: 24)
-private let wings = CompactLayout.besideNotch(leading: 40, trailing: 60)
+private let wings = CompactLayout.besideNotch(sideWidth: 60)
 
 private func at(_ time: TimeInterval) -> Date { origin.addingTimeInterval(time) }
 

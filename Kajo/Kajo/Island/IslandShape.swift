@@ -31,6 +31,10 @@ struct IslandShape: Shape {
     /// The housing band at the top, which has no pixels behind it.
     let topInset: CGFloat
 
+    /// The housing's own width. Content only beside it reaches no lower than the
+    /// housing does, so the corners round by how far the sides stick out.
+    var housingWidth: CGFloat = 0
+
     /// Zero gives the lip square top corners; one restores the notch shoulders.
     var notchAmount: CGFloat = 1
 
@@ -40,6 +44,7 @@ struct IslandShape: Shape {
     }
 
     static let maxBottomRadius: CGFloat = 22
+    static let maxSideRadius: CGFloat = 10
 
     func path(in rect: CGRect) -> Path {
         // Shallow recovery lips need smaller shoulders so their top and bottom
@@ -50,7 +55,9 @@ struct IslandShape: Shape {
 
         // Derived from the rect rather than passed in, so it rounds off as the
         // island grows with no interpolation to set up.
-        let radius = min(Self.maxBottomRadius, visible / 2, (rect.width - 2 * flare) / 2)
+        let width = max(0, rect.width - 2 * flare)
+        let side = topInset > 0 ? max(0, (width - housingWidth) / 2) : 0
+        let radius = min(Self.maxBottomRadius, max(visible / 2, min(side, Self.maxSideRadius)), width / 2)
 
         let left = rect.minX + flare
         let right = rect.maxX - flare

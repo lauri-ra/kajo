@@ -22,13 +22,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let displays = DisplaySelection()
     private(set) lazy var simulator = EventSimulator(store: store)
     private(set) lazy var agents = AgentActivity(store: store, settings: settings)
-    private(set) lazy var island = IslandController(displays: displays, activities: [agents])
+    let demo = DemoActivity()
+    private(set) lazy var island = IslandController(displays: displays, activities: [agents, demo])
     private var observationListener: ObservationListener?
     private var claudeCodeIngest = ClaudeCodeIngest()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.start()
         agents.start(on: island)
+        demo.start(on: island)
         island.start()
         let logger = Logger(subsystem: "com.lauri-ra.Kajo", category: "Observation")
         let listener = ObservationListener { [weak self] envelope in
@@ -87,6 +89,9 @@ struct KajoApp: App {
             SettingsLink { Text("Settings…") }
 
             Menu("Simulator") {
+                Toggle("Show ongoing demo activity",
+                       isOn: Binding { delegate.demo.isRunning } set: { delegate.demo.setRunning($0) })
+                Divider()
                 SimulatorMenu(store: delegate.store, simulator: delegate.simulator)
             }
 

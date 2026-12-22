@@ -16,8 +16,8 @@ final class IslandController {
     private var metrics: ScreenMetrics?
     private var wake: Task<Void, Never>?
 
-    /// Set when the lip opened this appearance, which then stays attached to
-    /// the edge. Alerts use the detached capsule.
+    /// Set when the open view grew out of the lip or of content already at the
+    /// edge, and so stays attached to it. Alerts use the detached capsule.
     private var growsFromEdge = false
 
     // Kept after they close, so there is something to fade out.
@@ -78,6 +78,7 @@ final class IslandController {
 
         // Freeze the menu-bar position for as long as something is showing.
         let opened = phase == .expanded && ![.expanded, .lip].contains(before.phase)
+        if opened, before.content?.layout.isBesideNotch == true { growsFromEdge = true }
         if opened || (before.phase == .absent && phase == .entering) { metrics = displays.metrics }
 
         let old = before.expansion?.activity, new = presentation.expansion?.activity
@@ -180,6 +181,7 @@ private extension IslandController {
             isExpanded: presentation.phase == .expanded,
             reduceMotion: presentation.motion.isReduced,
             compact: compactSlot,
+            compactFrame: lastContent.map { IslandLayout.compactFrame(of: $0.layout, on: metrics) } ?? .zero,
             expanded: expandedSlot
         )
         if island.rootView != view { island.rootView = view }

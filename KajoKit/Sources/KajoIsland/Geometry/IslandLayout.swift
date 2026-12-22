@@ -11,6 +11,10 @@ public struct IslandLayout: Equatable, Sendable {
     /// Transparent room for the shadow, which would otherwise be cut off.
     public static let shadowMargin: CGFloat = 20
 
+    /// Content beside the notch covers part of the menu bar for as long as it
+    /// stays, so no activity may take more than this on each side.
+    public static let maxSideWidth: CGFloat = 80
+
     /// Used when closing leaves no content to measure.
     private static let defaultCompact = CompactLayout.belowNotch(width: 280, height: 24)
 
@@ -20,13 +24,13 @@ public struct IslandLayout: Equatable, Sendable {
     // What to draw. The body is the visible part, below any camera housing.
     public let bodySize: CGSize
     public let topInset: CGFloat
+
+    /// The camera housing's width, or zero without one.
+    public let housingWidth: CGFloat
     public let offset: CGFloat
     public let isEdgeAttached: Bool
     public let isVisible: Bool
     public let isContentVisible: Bool
-
-    /// The fixed space compact content is laid out in while the body moves.
-    public let compactFrame: CGSize
 
     /// The drawing area inside the full-screen panel. It never follows the
     /// content's size, because resizing it would stretch text mid-animation.
@@ -65,12 +69,14 @@ public struct IslandLayout: Equatable, Sendable {
         let isInteractive = phase == .compact || phase == .expanded
 
         // While hidden, wait in the edge pose so the lip can grow from nothing.
-        let isAttached = isNotched || growsFromEdge || phase == .absent
+        // Content beside the notch stays at the edge too: a floating capsule
+        // would permanently cover window title bars.
+        let isBeside = compact?.isBesideNotch ?? false
+        let hangsFromEdge = growsFromEdge || isBeside
+        let isAttached = isNotched || hangsFromEdge || phase == .absent
         let isContentVisible = isInteractive || (phase == .entering && elapsed >= motion.contentRevealDelay)
 
-        let compactSize = Self.size(of: compact ?? Self.defaultCompact, on: screen)
-        compactFrame = CGSize(width: compactSize.width,
-                              height: isAttached ? compactSize.height : max(compactSize.height, Self.circle))
+        let compactFrame = Self.compactFrame(of: compact ?? Self.defaultCompact, on: screen)
 
         let full: CGSize = switch phase {
         case .expanded:
@@ -78,10 +84,10 @@ public struct IslandLayout: Equatable, Sendable {
         case .lip:
             screen.recoveryLipFrame.size
         case .absent, .entering, .compact, .exiting:
-            CGSize(width: growsFromEdge ? screen.recoveryLipFrame.width : max(compactSize.width, notch?.width ?? 0),
-                   height: isNotched ? compactSize.height : max(compactSize.height, Self.circle))
+            CGSize(width: growsFromEdge ? screen.recoveryLipFrame.width : max(compactFrame.width, notch?.width ?? 0),
+                   height: compactFrame.maxY - (notch?.height ?? 0))
         }
-        let settled = growsFromEdge
+        let settled = hangsFromEdge && !isNotched
             ? screen.edgeAttachedFrame(width: full.width, height: full.height)
             : screen.transientBodyFrame(width: full.width, height: full.height)
 
@@ -100,16 +106,18 @@ public struct IslandLayout: Equatable, Sendable {
         else { offset = hasLeft ? -56 : screen.frame.maxY - settled.maxY }
 
         topInset = notch?.height ?? 0
+        housingWidth = notch?.width ?? 0
         isEdgeAttached = isAttached
         isVisible = isPresented && !(motion.isReduced && isRetreating)
         self.isContentVisible = isContentVisible
 
-        let stageWidth = max(maxExpandedWidth, notch?.width ?? 0) + 2 * (Self.shoulder + Self.shadowMargin)
+        let stageWidth = max(maxExpandedWidth, housingWidth + 2 * Self.maxSideWidth) + 2 * (Self.shoulder + Self.shadowMargin)
         let centre = (notch ?? screen.frame).midX - screen.frame.minX
         stage = CGRect(x: centre - stageWidth / 2, y: 0, width: stageWidth, height: screen.frame.height)
 
         // Movement, shadows, the lip, and the way to the body take no clicks.
-        clickRegion = isInteractive ? settled.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY) : nil
+        // Nor does content beside the notch, which stays over the menu bar.
+        clickRegion = isInteractive && !isBeside ? settled.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY) : nil
         let body = isContentVisible || phase == .lip ? settled : nil
         hoverBody = body
         hoverRegions = [screen.recoverySensor]
@@ -117,14 +125,20 @@ public struct IslandLayout: Equatable, Sendable {
         usesEdgeRecovery = !isNotched && (phase == .absent || growsFromEdge)
     }
 
-    /// Content beside the notch still hangs below it here, until the shape can
-    /// be drawn around both sides.
-    private static func size(of compact: CompactLayout, on screen: ScreenMetrics) -> CGSize {
+    /// The fixed space compact content is laid out in while the body moves
+    /// around it. Its origin is measured down from the top of the screen.
+    public static func compactFrame(of compact: CompactLayout, on screen: ScreenMetrics) -> CGRect {
+        let notch = screen.notchFrame
         switch compact {
         case .belowNotch(let width, let height):
-            CGSize(width: width, height: height)
-        case .besideNotch(let leading, let trailing):
-            CGSize(width: leading + (screen.notchFrame?.width ?? 0) + trailing, height: 24)
+            return CGRect(x: 0, y: notch?.height ?? 0, width: width,
+                          height: notch == nil ? max(height, circle) : height)
+        case .besideNotch(let sideWidth):
+            let sides = 2 * min(max(0, sideWidth), maxSideWidth)
+            // Without a notch, match the lip, so moving between them is steady.
+            return CGRect(x: 0, y: 0,
+                          width: notch.map { $0.width + sides } ?? max(sides, ScreenMetrics.housinglessIslandWidth),
+                          height: notch?.height ?? screen.menuBarHeight)
         }
     }
 }

@@ -12,7 +12,14 @@ public struct ActivityID: RawRepresentable, Hashable, Sendable {
 /// are placed before anything is drawn.
 public enum CompactLayout: Equatable, Sendable {
     case belowNotch(width: CGFloat, height: CGFloat)
-    case besideNotch(leading: CGFloat, trailing: CGFloat)
+
+    /// Both sides get the same width, so the island stays centred on the notch
+    /// and never slides sideways. Without a notch it sits inside the menu bar.
+    case besideNotch(sideWidth: CGFloat)
+
+    public var isBesideNotch: Bool {
+        if case .besideNotch = self { true } else { false }
+    }
 }
 
 /// A short appearance. An activity offers at most one at a time and decides for

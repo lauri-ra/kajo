@@ -129,6 +129,61 @@ struct DetachedLayoutTests {
     }
 }
 
+@Suite("Island layout beside the notch")
+struct BesideNotchLayoutTests {
+    private let sides = CompactLayout.besideNotch(sideWidth: 48)
+
+    @Test func wrapsTheHousingWithoutReachingBelowIt() {
+        let shown = layout(.compact, on: macBook, compact: sides)
+        #expect(shown.bodySize == CGSize(width: 281, height: 0))
+        #expect(shown.topInset == 32)
+        #expect(shown.housingWidth == 185)
+        #expect(shown.hoverBody == CGRect(x: 863.5 - 140.5, y: 1085, width: 281, height: 32))
+        #expect(IslandLayout.compactFrame(of: sides, on: macBook) == CGRect(x: 0, y: 0, width: 281, height: 32))
+    }
+
+    @Test func staysInsideTheMenuBarWithoutANotch() {
+        let shown = layout(.compact, on: external, compact: sides)
+        #expect(shown.isEdgeAttached)
+        #expect(shown.offset == 0)
+        #expect(shown.bodySize == CGSize(width: 180, height: 24))
+        #expect(shown.hoverBody == CGRect(x: 2918, y: 1116, width: 180, height: 24))
+        // Already visible, so hovering opens it without the lip.
+        #expect(!shown.usesEdgeRecovery)
+    }
+
+    @Test(arguments: [macBook, external])
+    func letsClicksThroughButStillReactsToThePointer(screen: ScreenMetrics) {
+        let shown = layout(.compact, on: screen, compact: sides)
+        #expect(shown.isContentVisible)
+        #expect(shown.clickRegion == nil)
+        #expect(shown.hoverBody != nil)
+        #expect(layout(.expanded, on: screen, compact: nil, fromEdge: true).clickRegion != nil)
+    }
+
+    @Test(arguments: [macBook, external])
+    func entersAndLeavesAtTheEdge(screen: ScreenMetrics) {
+        let hidden = layout(.absent, on: screen, compact: nil)
+        for phase in [IslandPresentation.Phase.entering, .exiting] {
+            let moving = layout(phase, on: screen, compact: sides)
+            #expect(moving.isEdgeAttached)
+            #expect(moving.offset == 0)
+        }
+        #expect(layout(.exiting, on: screen, compact: sides).bodySize == hidden.bodySize)
+    }
+
+    @Test func aHiddenMenuBarKeepsAUsableHeight() {
+        let fullScreen = ScreenMetrics(frame: external.frame, visibleFrame: external.frame)
+        #expect(layout(.compact, on: fullScreen, compact: sides).bodySize.height == 24)
+    }
+
+    @Test func noActivityCanTakeOverTheMenuBar() {
+        let greedy = layout(.compact, on: macBook, compact: .besideNotch(sideWidth: 500))
+        #expect(greedy.bodySize.width == 185 + 2 * IslandLayout.maxSideWidth)
+        #expect(greedy.bodySize.width <= greedy.stage.width)
+    }
+}
+
 @Suite("Island layout on any display")
 struct SharedLayoutTests {
     @Test(arguments: [macBook, external])
@@ -140,8 +195,8 @@ struct SharedLayoutTests {
         let narrow = CompactLayout.belowNotch(width: 100, height: 30)
         #expect(layout(.compact, on: macBook, compact: narrow).bodySize == CGSize(width: 185, height: 30))
         #expect(layout(.compact, on: external, compact: narrow).bodySize == CGSize(width: 100, height: 36))
-        #expect(layout(.compact, on: external, compact: narrow).compactFrame == CGSize(width: 100, height: 36))
-        #expect(layout(.compact, on: macBook, compact: narrow).compactFrame == CGSize(width: 100, height: 30))
+        #expect(IslandLayout.compactFrame(of: narrow, on: external) == CGRect(x: 0, y: 0, width: 100, height: 36))
+        #expect(IslandLayout.compactFrame(of: narrow, on: macBook) == CGRect(x: 0, y: 32, width: 100, height: 30))
     }
 
     @Test(arguments: [macBook, external])

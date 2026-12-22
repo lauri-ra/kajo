@@ -59,9 +59,13 @@ extension ScreenMetrics {
     /// A shallow, temporary edge lip. When the menu bar is hidden, retain the
     /// usual 8 pt depth rather than shrinking the hover target to nothing.
     public var recoveryLipFrame: CGRect {
-        let menuBarHeight = frame.maxY - visibleFrame.maxY
-        return edgeAttachedFrame(width: Self.housinglessIslandWidth,
-                                 height: (menuBarHeight > 0 ? menuBarHeight : 24) / 3)
+        edgeAttachedFrame(width: Self.housinglessIslandWidth, height: menuBarHeight / 3)
+    }
+
+    /// Falls back to the usual height while the menu bar is hidden.
+    public var menuBarHeight: CGFloat {
+        let visible = frame.maxY - visibleFrame.maxY
+        return visible > 0 ? visible : 24
     }
 
     public func edgeAttachedFrame(width: CGFloat, height: CGFloat) -> CGRect {

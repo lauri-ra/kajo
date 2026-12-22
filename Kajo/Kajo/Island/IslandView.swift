@@ -8,6 +8,7 @@ struct IslandView: View, Equatable {
     var isExpanded = false
     var reduceMotion = false
     var compact = IslandSlot()
+    var compactFrame: CGRect = .zero
     var expanded = IslandSlot()
 
     var body: some View {
@@ -48,46 +49,83 @@ struct IslandView: View, Equatable {
             let geometry = AnimatablePair(AnimatablePair(width, height), notchAmount)
             let motion = topInset == 0 && isExpanded ? IslandChrome.expansion : IslandChrome.motion
             AttachedIslandSurface(bodyWidth: width, bodyHeight: height, notchAmount: notchAmount,
-                                  topInset: topInset, content: presentations(layout))
+                                  topInset: topInset, housingWidth: layout.housingWidth,
+                                  compact: compactContent(layout, attached: attached),
+                                  expanded: expandedContent(layout, attached: attached))
                 .animation(reduceMotion ? nil : motion, value: geometry)
         } else {
             let shape = RoundedRectangle(cornerRadius: isExpanded ? 18 : 36, style: .continuous)
-            shape.fill(.black).overlay { presentations(layout) }.clipShape(shape)
+            shape.fill(.black)
+                .overlay(alignment: .top) {
+                    ZStack(alignment: .top) {
+                        compactContent(layout, attached: attached)
+                        expandedContent(layout, attached: attached)
+                    }
+                }
+                .clipShape(shape)
                 .frame(width: width, height: height)
                 .animation(reduceMotion ? nil : IslandChrome.widthMotion, value: width)
                 .animation(reduceMotion ? nil : IslandChrome.motion, value: height)
         }
     }
 
-    private func presentations(_ layout: IslandLayout) -> some View {
+    /// Keyed by activity, so one replacing another crossfades with each keeping
+    /// its own place instead of jumping to the other's.
+    private func compactContent(_ layout: IslandLayout, attached: Bool) -> some View {
         ZStack(alignment: .top) {
             compact.view
-                .frame(width: layout.compactFrame.width, height: layout.compactFrame.height)
-                .opacity(isExpanded ? 0 : 1)
-            ScrollView {
-                expanded.view
-                    .frame(width: expanded.width)
-            }
-            .scrollIndicators(.hidden)
-            .frame(width: expanded.width)
-            .opacity(isExpanded ? 1 : 0)
+                .frame(width: compactFrame.width, height: compactFrame.height)
+                .padding(.top, compactFrame.minY)
+                .id(compact.activity)
+                .transition(.opacity)
         }
+        .animation(contentFade, value: compact.activity)
+        .modifier(ContentVisibility(isShown: !isExpanded, layout: layout, attached: attached, fade: contentFade))
+    }
+
+    private func expandedContent(_ layout: IslandLayout, attached: Bool) -> some View {
+        ScrollView {
+            expanded.view
+                .frame(width: expanded.width)
+        }
+        .scrollIndicators(.hidden)
+        .frame(width: expanded.width)
         .padding(.top, layout.topInset)
-        .opacity(layout.isContentVisible ? 1 : 0)
-        .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: layout.isContentVisible)
-        .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: isExpanded)
+        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, attached: attached, fade: contentFade))
+    }
+
+    private var contentFade: Animation { reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade }
+}
+
+/// Only the silhouette in use shows content. The other one is still fading out
+/// and would briefly repeat it.
+private struct ContentVisibility: ViewModifier {
+    let isShown: Bool
+    let layout: IslandLayout
+    let attached: Bool
+    let fade: Animation
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isShown ? 1 : 0)
+            .animation(fade, value: isShown)
+            .opacity(layout.isContentVisible ? 1 : 0)
+            .animation(fade, value: layout.isContentVisible)
+            .opacity(attached == layout.isEdgeAttached ? 1 : 0)
     }
 }
 
 /// Interpolate the attached surface as one geometry. Recompute its path and
 /// clip at each intermediate size instead of letting separate frame and shape
 /// animations stretch the lip toward the final layout.
-private struct AttachedIslandSurface<Content: View>: View, Animatable {
+private struct AttachedIslandSurface<Compact: View, Expanded: View>: View, Animatable {
     var bodyWidth: CGFloat
     var bodyHeight: CGFloat
     var notchAmount: CGFloat
     let topInset: CGFloat
-    let content: Content
+    let housingWidth: CGFloat
+    let compact: Compact
+    let expanded: Expanded
 
     var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
         get { AnimatablePair(AnimatablePair(bodyWidth, bodyHeight), notchAmount) }
@@ -100,13 +138,19 @@ private struct AttachedIslandSurface<Content: View>: View, Animatable {
 
     var body: some View {
         let blend = min(1, max(0, notchAmount))
-        let shape = IslandShape(shoulder: IslandChrome.shoulder, topInset: topInset, notchAmount: blend)
-        // The lip has no content. Reveal the queue partway through its growth,
+        let shape = IslandShape(shoulder: IslandChrome.shoulder, topInset: topInset, housingWidth: housingWidth,
+                                notchAmount: blend)
+        // The lip has no content. Reveal the open view partway through its growth,
         // using the same progress so interruption cannot leave a delayed fade.
-        let contentOpacity = topInset > 0 ? 1 : min(1, max(0, (blend - 0.8) / 0.2))
+        let expandedOpacity = topInset > 0 ? 1 : min(1, max(0, (blend - 0.8) / 0.2))
 
         shape.fill(.black)
-            .overlay(alignment: .top) { content.opacity(contentOpacity) }
+            .overlay(alignment: .top) {
+                ZStack(alignment: .top) {
+                    compact
+                    expanded.opacity(expandedOpacity)
+                }
+            }
             .clipShape(shape)
             .frame(width: max(0, bodyWidth) + 2 * IslandChrome.shoulder * blend,
                    height: topInset + max(0, bodyHeight))
