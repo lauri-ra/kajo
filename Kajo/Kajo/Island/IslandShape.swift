@@ -5,6 +5,7 @@ import SwiftUI
 enum IslandChrome {
 
     static let shoulder = IslandLayout.shoulder
+    static let expandedRadius = IslandShape.maxBottomRadius
     static let durationScale = IslandMotion.durationScale
 
     static let motion: Animation = .spring(response: 0.34 * durationScale, dampingFraction: 0.82)
@@ -43,7 +44,7 @@ struct IslandShape: Shape {
         set { notchAmount = newValue }
     }
 
-    static let maxBottomRadius: CGFloat = 22
+    static let maxBottomRadius: CGFloat = 28
     static let maxSideRadius: CGFloat = 10
 
     func path(in rect: CGRect) -> Path {

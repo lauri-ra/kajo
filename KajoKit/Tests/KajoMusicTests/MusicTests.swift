@@ -5,15 +5,19 @@ import Testing
 private let song = Track(title: "Song", artist: "Artist", album: "Album")
 private let other = Track(title: "Other", artist: "Artist", album: "Album")
 private func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
-private func playing(_ track: Track = song) -> NowPlaying { NowPlaying(track: track, isPlaying: true) }
-private func paused(_ track: Track = song) -> NowPlaying { NowPlaying(track: track, isPlaying: false) }
+private func playing(_ track: Track = song, duration: TimeInterval? = nil, position: TimeInterval? = nil) -> NowPlaying {
+    NowPlaying(track: track, isPlaying: true, duration: duration, position: position)
+}
+private func paused(_ track: Track = song, duration: TimeInterval? = nil, position: TimeInterval? = nil) -> NowPlaying {
+    NowPlaying(track: track, isPlaying: false, duration: duration, position: position)
+}
 
 @Suite("Reading what is playing")
 struct NowPlayingTests {
     @Test func readsABroadcast() {
         let info: [AnyHashable: Any] = ["Player State": "Playing", "Name": "Song", "Artist": "Artist",
-                                        "Album": "Album", "Total Time": 1000]
-        #expect(NowPlaying(broadcast: info) == playing())
+                                        "Album": "Album", "Total Time": 200_500]
+        #expect(NowPlaying(broadcast: info) == playing(duration: 200.5))
     }
 
     @Test func aStationWithoutAnArtistStillCounts() {
@@ -27,8 +31,10 @@ struct NowPlayingTests {
     }
 
     @Test func readsTheScriptsAnswer() {
-        #expect(NowPlaying(scriptOutput: "playing\u{1F}Song\u{1F}Artist\u{1F}Album\n") == playing())
-        #expect(NowPlaying(scriptOutput: "paused\u{1F}Radio\u{1F}\u{1F}\n") == paused(Track(title: "Radio")))
+        #expect(NowPlaying(scriptOutput: "playing\u{1F}Song\u{1F}Artist\u{1F}Album\u{1F}200500\u{1F}1250\n")
+            == playing(duration: 200.5, position: 1.25))
+        #expect(NowPlaying(scriptOutput: "paused\u{1F}Radio\u{1F}\u{1F}\u{1F}0\u{1F}0\n")
+            == paused(Track(title: "Radio"), position: 0))
         #expect(NowPlaying(scriptOutput: "stopped\n") == nil)
         #expect(NowPlaying(scriptOutput: "\n") == nil)
     }
@@ -83,6 +89,68 @@ struct MusicSessionTests {
         session.receive(paused(other), now: at(3))
         let usable = session.receiveAnswer(playing(other), askedAt: askedAgain, now: at(4))
         #expect(usable)
+        #expect(session.nowPlaying == paused(other))
+    }
+
+    @Test func thePlayheadMovesOnlyWhilePlaying() {
+        var session = MusicSession()
+        session.receive(playing(duration: 200), now: at(0))
+        #expect(session.playhead.elapsed(at: at(50)) == 50)
+        session.receive(paused(duration: 200), now: at(60))
+        #expect(session.playhead.elapsed(at: at(500)) == 60)
+        session.receive(playing(duration: 200), now: at(600))
+        #expect(session.playhead.elapsed(at: at(610)) == 70)
+        #expect(session.playhead.elapsed(at: at(9_000)) == 200)
+        session.receive(playing(other, duration: 100), now: at(700))
+        #expect(session.playhead.elapsed(at: at(705)) == 5)
+    }
+
+    @Test func anAnswerCorrectsThePlayhead() {
+        var session = MusicSession()
+        session.receive(playing(duration: 200), now: at(0))
+        _ = session.receiveAnswer(playing(duration: 200, position: 90), askedAt: session.changes, now: at(1))
+        #expect(session.playhead.elapsed(at: at(3)) == 92)
+    }
+
+    @Test func pressingPauseShowsAtOnceAndIgnoresAnOlderAnswer() {
+        var session = MusicSession()
+        session.receive(playing(duration: 200), now: at(0))
+        let asked = session.changes
+        session.expect(isPlaying: false, now: at(10))
+        #expect(session.nowPlaying?.isPlaying == false)
+        #expect(session.playhead.elapsed(at: at(99)) == 10)
+        #expect(session.playhead.duration == 200)
+        _ = session.receiveAnswer(playing(position: 10), askedAt: asked, now: at(11))
+        #expect(session.nowPlaying?.isPlaying == false)
+
+        // If the press did not work, a later answer says so.
+        _ = session.receiveAnswer(playing(position: 14), askedAt: session.changes, now: at(14))
+        #expect(session.nowPlaying?.isPlaying == true)
+    }
+
+    @Test func theOldStateRepeatedAfterAPressIsIgnored() {
+        for start in [playing(duration: 200), paused(duration: 200)] {
+            let wanted = !start.isPlaying
+            var session = MusicSession()
+            session.receive(start, now: at(0))
+            session.expect(isPlaying: wanted, now: at(10))
+            session.receive(start, now: at(10.5))
+            #expect(session.nowPlaying?.isPlaying == wanted)
+            session.receive(NowPlaying(track: song, isPlaying: wanted, duration: 200), now: at(12))
+            session.receive(start, now: at(12.5))
+            #expect(session.nowPlaying?.isPlaying == wanted)
+            session.receive(start, now: at(14))
+            #expect(session.nowPlaying?.isPlaying == start.isPlaying)
+        }
+    }
+
+    @Test func aNewTrackMakesThePressIrrelevant() {
+        var session = MusicSession()
+        session.receive(playing(), now: at(0))
+        session.expect(isPlaying: false, now: at(10))
+        session.receive(playing(other), now: at(11))
+        #expect(session.nowPlaying == playing(other))
+        session.receive(paused(other), now: at(12))
         #expect(session.nowPlaying == paused(other))
     }
 

@@ -9,8 +9,8 @@ final class MusicPlayer: NSObject {
     private(set) var session = MusicSession()
     private(set) var artwork: CGImage?
 
-    /// The user has not allowed Kajo to ask Apple Music questions. Titles still
-    /// work, since broadcasts need no permission.
+    /// The user has not allowed Kajo to control Apple Music. Titles still work,
+    /// since broadcasts need no permission.
     private(set) var isDenied = false
     var onChange: (() -> Void)?
 
@@ -43,7 +43,7 @@ final class MusicPlayer: NSObject {
     func ask() {
         guard isStarted else { return }
         guard !isAsking else { shouldAskAgain = true; return }
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty else { return }
+        guard isRunning else { return }
         isAsking = true
         shouldAskAgain = false
         Task {
@@ -56,6 +56,40 @@ final class MusicPlayer: NSObject {
             isAsking = false
             if shouldAskAgain { ask() }
         }
+    }
+
+    /// Shows the new state at once, because Music can take seconds to announce
+    /// it. Asks what really happened once things have settled.
+    func playPause() {
+        guard isStarted, isRunning, let isPlaying = session.nowPlaying?.isPlaying else { return }
+        pendingStop?.cancel()
+        session.expect(isPlaying: !isPlaying, now: .now)
+        onChange?()
+        Task {
+            await send(isPlaying ? .pause : .play)
+            try? await Task.sleep(for: .seconds(MusicSession.settleDuration))
+            ask()
+        }
+    }
+
+    /// Asks afterwards, since going back to the start of the same track may not
+    /// be announced.
+    func skip(_ command: MusicScript.Command) {
+        guard isStarted, isRunning else { return }
+        Task {
+            await send(command)
+            ask()
+        }
+    }
+
+    private func send(_ command: MusicScript.Command) async {
+        guard await MusicScript.send(command), !isDenied else { return }
+        isDenied = true
+        onChange?()
+    }
+
+    private var isRunning: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty
     }
 
     private func askOnce() async -> MusicScript.Answer {
@@ -94,7 +128,9 @@ final class MusicPlayer: NSObject {
         pendingStop?.cancel()
         pendingStop = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
-            if !Task.isCancelled { self?.receive(nil) }
+            guard !Task.isCancelled, let self else { return }
+            if isRunning, case .answered = await askOnce() { return }
+            if !Task.isCancelled { receive(nil) }
         }
     }
 

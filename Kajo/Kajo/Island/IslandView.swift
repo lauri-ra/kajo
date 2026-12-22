@@ -57,7 +57,7 @@ struct IslandView: View, Equatable {
                                   switcher: switcherContent(layout, attached: attached))
                 .animation(reduceMotion ? nil : motion, value: geometry)
         } else {
-            let shape = RoundedRectangle(cornerRadius: isExpanded ? 18 : 36, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: IslandChrome.expandedRadius, style: .continuous)
             shape.fill(.black)
                 .overlay(alignment: .top) {
                     ZStack(alignment: .top) {
