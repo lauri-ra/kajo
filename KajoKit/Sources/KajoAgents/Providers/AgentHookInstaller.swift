@@ -3,7 +3,7 @@ import Foundation
 /// Installs, inspects, repairs, and removes Kajo's observation hooks in an
 /// agent's configuration file without disturbing unrelated settings or user hooks.
 ///
-/// Claude Code and Codex share the format. New hooks go last, because Codex
+/// All of them share the format. New hooks go last, because Codex
 /// remembers which hooks the user trusts by their position.
 public struct AgentHookInstaller: Sendable {
     public let provider: AgentProvider
@@ -26,6 +26,13 @@ public struct AgentHookInstaller: Sendable {
         observedEvents: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
                          "PermissionRequest", "Stop", "Interrupt", "SessionEnd"],
         settingsPath: ".codex/hooks.json"
+    )
+
+    public static let gemini = AgentHookInstaller(
+        provider: .gemini,
+        observedEvents: ["SessionStart", "BeforeAgent", "BeforeTool", "AfterTool",
+                         "Notification", "AfterAgent", "SessionEnd"],
+        settingsPath: ".gemini/settings.json"
     )
 
     public enum Health: Equatable, Sendable {

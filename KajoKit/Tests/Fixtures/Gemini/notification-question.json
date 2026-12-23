@@ -1,0 +1,13 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "Notification",
+  "timestamp": "2026-12-23T21:34:59.602Z",
+  "notification_type": "ToolPermission",
+  "message": "Tool requires confirmation",
+  "details": {
+    "type": "ask_user",
+    "title": "Ask User"
+  }
+}

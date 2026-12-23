@@ -1,0 +1,8 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "SessionEnd",
+  "timestamp": "2026-12-23T21:34:13.553Z",
+  "reason": "exit"
+}

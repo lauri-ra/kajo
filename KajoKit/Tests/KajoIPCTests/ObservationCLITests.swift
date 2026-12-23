@@ -79,9 +79,6 @@ struct ObservationCLITests {
         try listener.start()
         defer { listener.stop() }
 
-        let nearLimitObject = Data(("{\"text\":\"" + String(repeating: "x", count: 65_515) + "\"}").utf8)
-        #expect(nearLimitObject.count <= ObservationEnvelope.maximumMessageBytes)
-
         let invalidPayloads: [Data] = [
             Data(),
             Data("invalid JSON".utf8),
@@ -91,7 +88,6 @@ struct ObservationCLITests {
             Data("42".utf8),
             Data("true".utf8),
             Data("null".utf8),
-            nearLimitObject,
             Data(repeating: 32, count: ObservationEnvelope.maximumMessageBytes + 1),
         ]
         for payload in invalidPayloads {
@@ -117,6 +113,29 @@ struct ObservationCLITests {
                                            locator: SessionLocator(processID: ProcessInfo.processInfo.processIdentifier,
                                                                    applicationBundleID: "com.example.terminal"))
         try await eventually { inbox.values == [expected] }
+    }
+
+    /// An edit's request holds the whole file, and losing it would hide a waiting agent.
+    @Test func cutsLongTextsInsteadOfDroppingTheMessage() async throws {
+        let endpoint = try TestEndpoint()
+        let inbox = Inbox()
+        let listener = ObservationListener(socketPath: endpoint.path) { inbox.append($0) }
+        try listener.start()
+        defer { listener.stop() }
+
+        let file = String(repeating: "x", count: 1_000_000)
+        let payload = JSONValue.object([
+            "hook_event_name": .string("Notification"), "tool_response": .string(file),
+            "details": .object(["filePath": .string("/project/big.txt"), "newContent": .string(file)]),
+        ])
+        try await run(JSONEncoder().encode(payload), endpoint: endpoint,
+                      arguments: ["--provider", "gemini", "--socket", endpoint.path])
+        try await eventually { inbox.values.count == 1 }
+        let received = try #require(inbox.values.first)
+        #expect(received.payload["details"]?["filePath"] == .string("/project/big.txt"))
+        #expect(received.payload["details"]?["newContent"]?.stringValue?.count == 1_000)
+        #expect(received.payload["tool_response"] == nil)
+        #expect(received.locator != nil)
     }
 
     @Test(arguments: [false, true])

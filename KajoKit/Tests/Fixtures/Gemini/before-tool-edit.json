@@ -1,0 +1,12 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "BeforeTool",
+  "timestamp": "2026-12-23T21:36:05.120Z",
+  "tool_name": "write_file",
+  "tool_input": {
+    "file_path": "new.txt",
+    "content": "hi"
+  }
+}

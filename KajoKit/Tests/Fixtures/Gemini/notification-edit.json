@@ -1,0 +1,18 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "Notification",
+  "timestamp": "2026-12-23T21:36:05.176Z",
+  "notification_type": "ToolPermission",
+  "message": "Tool Confirm Write: new.txt requires editing",
+  "details": {
+    "type": "edit",
+    "title": "Confirm Write: new.txt",
+    "fileName": "new.txt",
+    "filePath": "/Users/dev/project/new.txt",
+    "fileDiff": "Index: new.txt\n===================================================================\n--- new.txt\tCurrent\n+++ new.txt\tProposed\n@@ -0,0 +1,1 @@\n+hi\n\\ No newline at end of file\n",
+    "originalContent": "",
+    "newContent": "hi"
+  }
+}

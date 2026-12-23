@@ -27,7 +27,7 @@ successful write does not guarantee ingestion; delivery is best-effort.
 }
 ```
 
-Providers are `claudeCode` and `codex`; payload must be an object. An optional
+Providers are `claudeCode`, `codex`, and `gemini`; payload must be an object. An optional
 `locator` says where the session runs. The client fills it from its environment
 when wrapping a raw payload, and a malformed one is ignored. It also names the
 agent's process, the first one above the hook that is not a shell, so that Kajo
@@ -64,9 +64,10 @@ KajoKit/.build/debug/kajo-observe --provider claudeCode < KajoKit/Tests/Fixtures
 swift run --package-path KajoKit kajo-observe < /tmp/kajo-observation.json
 ```
 
-When `--provider claudeCode` or `--provider codex` is supplied, the CLI expects
-a bare JSON object on stdin and wraps it into a version 1 `ObservationEnvelope`
-before framing. Without `--provider`, it expects a complete envelope on stdin.
+When `--provider` is supplied, the CLI expects a bare JSON object on stdin, up to
+4 MiB, and wraps it into a version 1 `ObservationEnvelope` before framing. If the
+result is over the message limit, the tool's answer is left out and long texts are
+cut. Without `--provider`, it expects a complete envelope on stdin.
 For repeated hook calls without SwiftPM startup, invoke a built `kajo-observe`
 binary directly. An optional `--socket /path/to/kajo.sock` selects a test
 listener with the same permissions requirements. The client writes nothing to
@@ -74,7 +75,7 @@ stdout or stderr and exits successfully even if flags or input are invalid, the
 app is absent, the connection stalls, or delivery fails.
 
 The app bundles this client at `Kajo.app/Contents/Helpers/kajo-observe`. The
-Claude Code tab in Settings installs, repairs, and removes hooks that call it,
+Agents tab in Settings installs, repairs, and removes hooks that call it,
 and can send a test observation through it.
 
 Claude Code observations appear in the attention queue alongside simulated

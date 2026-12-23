@@ -38,6 +38,15 @@ public struct ObservationEnvelope: Codable, Equatable, Sendable {
         return data
     }
 
+    /// The same message with its long texts cut, for one over the size limit. Agents
+    /// send whole files along, while Kajo shows one short line of any of them.
+    public func shortened() -> Self {
+        guard case .object(var fields) = payload else { return self }
+        // What a tool answered is never read.
+        fields["tool_response"] = nil
+        return Self(provider: provider, payload: JSONValue.object(fields).shortened(toLength: 1_000), locator: locator)
+    }
+
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         protocolVersion = try fields.decode(Int.self, forKey: .protocolVersion)

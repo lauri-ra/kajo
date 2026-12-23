@@ -1,0 +1,15 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "Notification",
+  "timestamp": "2026-12-23T21:33:38.082Z",
+  "notification_type": "ToolPermission",
+  "message": "Tool Confirm Shell Command requires execution",
+  "details": {
+    "type": "exec",
+    "title": "Confirm Shell Command",
+    "command": "touch c.txt",
+    "rootCommand": "touch"
+  }
+}

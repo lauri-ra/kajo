@@ -28,6 +28,16 @@ extension JSONValue {
         if case .object(let fields) = self { return fields[key] }
         return nil
     }
+
+    /// Cuts every text inside to a length.
+    func shortened(toLength length: Int) -> JSONValue {
+        switch self {
+        case .string(let value): .string(String(value.prefix(length)))
+        case .array(let values): .array(values.map { $0.shortened(toLength: length) })
+        case .object(let fields): .object(fields.mapValues { $0.shortened(toLength: length) })
+        case .null, .bool, .number: self
+        }
+    }
 }
 
 extension JSONValue: Codable {

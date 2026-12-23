@@ -1,0 +1,8 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "SessionStart",
+  "timestamp": "2026-12-23T21:33:20.546Z",
+  "source": "startup"
+}

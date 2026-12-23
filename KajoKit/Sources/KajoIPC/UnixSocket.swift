@@ -13,6 +13,9 @@ public enum ObservationLimits {
     public static let clientTimeout: Duration = .milliseconds(250)
     public static let connectionTimeout: Duration = .seconds(connectionTimeoutSeconds)
     public static let maximumConnections = 16
+
+    /// What the helper reads from an agent, before cutting it to the message size.
+    public static let maximumInputBytes = 4 * 1024 * 1024
     static let connectionTimeoutSeconds = 1
 }
 

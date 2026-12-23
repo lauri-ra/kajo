@@ -57,6 +57,19 @@ struct AgentHookInstallerTests {
         #expect(Set(left.keys) == ["PreToolUse"])
     }
 
+    /// Gemini keeps its sign-in choice in the same file.
+    @Test func geminiSettingsSurviveInstallAndUninstall() throws {
+        let workspace = try TempDirectory()
+        let url = workspace.url.appending(path: "settings.json")
+        try Data(#"{"security":{"auth":{"selectedType":"oauth-personal"}}}"#.utf8).write(to: url)
+        let before = try readJSON(at: url) as NSDictionary
+        try AgentHookInstaller.gemini.install(at: url, executablePath: binaryV1)
+        #expect(AgentHookInstaller.gemini.health(at: url, executablePath: binaryV1) == .installed)
+        #expect(try readJSON(at: url)["security"] as? NSDictionary == before["security"] as? NSDictionary)
+        try AgentHookInstaller.gemini.uninstall(at: url)
+        #expect(try readJSON(at: url) as NSDictionary == before)
+    }
+
     @Test func preservesExistingSettingsAndUserHooksAcrossInstallAndUninstall() throws {
         let workspace = try TempDirectory()
         let settingsURL = workspace.url.appending(path: "settings.json")

@@ -33,7 +33,7 @@ public enum ObservationClient {
                 guard let message = prepareMessage(data, provider: provider) else { return false }
                 return send(message, socketPath: socketPath, deadline: deadline)
             }
-            guard data.count + count <= ObservationEnvelope.maximumMessageBytes else { return false }
+            guard data.count + count <= ObservationLimits.maximumInputBytes else { return false }
             data.append(contentsOf: chunk.prefix(count))
         }
         return false
@@ -46,9 +46,8 @@ public enum ObservationClient {
             else { return nil }
             let locator = SessionLocator(environment: ProcessInfo.processInfo.environment,
                                          processID: AgentProcess.current())
-            // A payload close to the size limit matters more than where it came from.
-            return (try? ObservationEnvelope(provider: provider, payload: payload, locator: locator).encoded())
-                ?? (try? ObservationEnvelope(provider: provider, payload: payload).encoded())
+            let envelope = ObservationEnvelope(provider: provider, payload: payload, locator: locator)
+            return (try? envelope.encoded()) ?? (try? envelope.shortened().encoded())
         }
         guard (try? ObservationEnvelope.decode(data)) != nil else { return nil }
         return data

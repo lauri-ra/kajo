@@ -1,0 +1,10 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "AfterAgent",
+  "timestamp": "2026-12-23T21:33:44.312Z",
+  "prompt": "SHELL please",
+  "prompt_response": "done",
+  "stop_hook_active": false
+}

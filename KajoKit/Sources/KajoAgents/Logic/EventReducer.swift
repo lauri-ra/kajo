@@ -373,13 +373,13 @@ public enum EventReducer {
     // MARK: - Identity and defaults
 
     /// What separates two items of one kind within a session. A turn can produce
-    /// several approvals, so those key on the tool call; everything else is
+    /// several requests, so those key on the tool call; everything else is
     /// per-turn. The constant fallback gives one item per kind per session —
     /// coarse when a provider supplies neither identifier, but never a duplicate.
     private static func discriminator(for kind: AttentionKind, event: AgentEvent) -> String {
         switch kind {
-        case .approval: event.toolCallID ?? event.turnID ?? "session"
-        case .input, .readyForReview, .problem: event.turnID ?? "session"
+        case .approval, .input: event.toolCallID ?? event.turnID ?? "session"
+        case .readyForReview, .problem: event.turnID ?? "session"
         }
     }
 

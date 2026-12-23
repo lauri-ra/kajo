@@ -174,6 +174,7 @@ private struct AgentHookCard: View {
         switch hooks.id {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
+        case .gemini: "Gemini CLI"
         }
     }
 

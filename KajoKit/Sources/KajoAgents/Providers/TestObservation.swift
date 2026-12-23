@@ -12,7 +12,15 @@ public struct TestObservation: Sendable {
     }
 
     public func requestPayload() throws -> Data {
-        try payload(event: "PermissionRequest", extra: ["tool_name": .string("Test observation")])
+        switch sessionID.provider {
+        case .claudeCode, .codex:
+            try payload(event: "PermissionRequest", extra: ["tool_name": .string("Test observation")])
+        case .gemini:
+            try payload(event: "Notification", extra: [
+                "notification_type": .string("ToolPermission"),
+                "details": .object(["type": .string("mcp"), "toolName": .string("Test observation")]),
+            ])
+        }
     }
 
     public func endPayload() throws -> Data {

@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let store = AttentionStore()
     let settings = NotificationSettings()
-    let agentHooks = [AgentHooks(.claudeCode), AgentHooks(.codex)]
+    let agentHooks = [AgentHooks(.claudeCode), AgentHooks(.codex), AgentHooks(.gemini)]
     let displays = DisplaySelection()
     let loginItem = LoginItem()
     private(set) lazy var simulator = EventSimulator(store: store)

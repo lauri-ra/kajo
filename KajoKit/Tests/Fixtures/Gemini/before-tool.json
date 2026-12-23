@@ -1,0 +1,12 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "BeforeTool",
+  "timestamp": "2026-12-23T21:33:38.049Z",
+  "tool_name": "run_shell_command",
+  "tool_input": {
+    "command": "touch c.txt",
+    "description": "Create a file"
+  }
+}

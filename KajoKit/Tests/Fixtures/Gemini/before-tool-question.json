@@ -1,0 +1,27 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "BeforeTool",
+  "timestamp": "2026-12-23T21:34:59.552Z",
+  "tool_name": "ask_user",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "Which color?",
+        "header": "Color",
+        "type": "choice",
+        "options": [
+          {
+            "label": "Red",
+            "description": "r"
+          },
+          {
+            "label": "Blue",
+            "description": "b"
+          }
+        ]
+      }
+    ]
+  }
+}

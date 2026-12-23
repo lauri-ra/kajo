@@ -4,6 +4,7 @@ import Foundation
 public struct AgentIngest: Sendable {
     private var claudeCode = ClaudeCodeIngest()
     private var codex = CodexIngest()
+    private var gemini = GeminiIngest()
 
     public init() {}
 
@@ -11,6 +12,7 @@ public struct AgentIngest: Sendable {
         switch envelope.provider {
         case .claudeCode: claudeCode.events(from: envelope, receivedAt: receivedAt)
         case .codex: codex.events(from: envelope, receivedAt: receivedAt)
+        case .gemini: gemini.events(from: envelope, receivedAt: receivedAt)
         }
     }
 
@@ -19,6 +21,7 @@ public struct AgentIngest: Sendable {
         switch id.provider {
         case .claudeCode: claudeCode.forget(id.providerSessionID)
         case .codex: codex.forget(id.providerSessionID)
+        case .gemini: gemini.forget(id.providerSessionID)
         }
         return AgentEvent(sessionID: id, kind: .sessionEnded, occurredAt: date)
     }

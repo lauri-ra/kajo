@@ -1,0 +1,31 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "AfterTool",
+  "timestamp": "2026-12-23T21:35:05.556Z",
+  "tool_name": "ask_user",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "Which color?",
+        "header": "Color",
+        "type": "choice",
+        "options": [
+          {
+            "label": "Red",
+            "description": "r"
+          },
+          {
+            "label": "Blue",
+            "description": "b"
+          }
+        ]
+      }
+    ]
+  },
+  "tool_response": {
+    "llmContent": "{\"answers\":{\"0\":\"Red\"}}",
+    "returnDisplay": "**User answered:**\n  Color → Red"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "session_id": "gemini-session",
+  "transcript_path": "/Users/dev/.gemini/session.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "AfterTool",
+  "timestamp": "2026-12-23T21:33:44.247Z",
+  "tool_name": "run_shell_command",
+  "tool_input": {
+    "command": "touch c.txt",
+    "description": "Create a file"
+  },
+  "tool_response": {
+    "llmContent": "Output: (empty)",
+    "returnDisplay": ""
+  }
+}
