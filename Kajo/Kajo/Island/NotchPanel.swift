@@ -31,7 +31,9 @@ final class NotchPanel: NSPanel {
         // the active app — left alone this makes the island disappear for good.
         hidesOnDeactivate = false
 
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        // Transient hides it during Mission Control, where it would cover the
+        // names of the desktops.
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
     }
 
     /// Never, permanently. A panel that takes keyboard focus takes it away from
