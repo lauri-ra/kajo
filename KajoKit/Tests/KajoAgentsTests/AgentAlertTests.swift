@@ -63,12 +63,25 @@ private struct Rig {
 
     private static func islandAlert(_ alert: AgentAlert) -> IslandAlert {
         IslandAlert(id: alert.id, urgency: alert.isUrgent ? .urgent : .passive, rank: alert.rank,
-                    hold: alert.hold, expiresAt: alert.expiresAt, layout: .belowNotch(width: 280, height: 24))
+                    hold: alert.hold, expiresAt: alert.expiresAt, expandsOnHover: alert.isListed, layout: .belowNotch(width: 280, height: 24))
     }
 }
 
 @Suite("Agent alerts on the island")
 struct AgentAlertTests {
+    /// Hovering opens the list, which leaves completions out, so it would replace
+    /// the very thing being pointed at.
+    @Test func aCompletionStaysUnderThePointerWhileAnApprovalOpensTheList() {
+        var rig = Rig()
+        #expect(rig.island.hoverTarget == agents)
+        rig.send(.turnCompleted)
+        #expect(rig.alert?.sessionID == sessionID)
+        #expect(rig.island.hoverTarget == nil)
+        rig.request(id: "two")
+        #expect(rig.alert?.sessionID == sessionID)
+        #expect(rig.island.hoverTarget == agents)
+    }
+
     @Test func idleActivityInferredAndRefreshStayAbsent() {
         var rig = Rig()
         rig.send(.sessionStarted)

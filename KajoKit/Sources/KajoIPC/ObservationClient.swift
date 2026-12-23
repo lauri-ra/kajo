@@ -44,7 +44,10 @@ public enum ObservationClient {
             guard !data.isEmpty,
                   let payload = try? JSONDecoder().decode(JSONValue.self, from: data)
             else { return nil }
-            return try? ObservationEnvelope(provider: provider, payload: payload).encoded()
+            let locator = SessionLocator(environment: ProcessInfo.processInfo.environment)
+            // A payload close to the size limit matters more than where it came from.
+            return (try? ObservationEnvelope(provider: provider, payload: payload, locator: locator).encoded())
+                ?? (try? ObservationEnvelope(provider: provider, payload: payload).encoded())
         }
         guard (try? ObservationEnvelope.decode(data)) != nil else { return nil }
         return data

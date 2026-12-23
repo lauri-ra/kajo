@@ -10,10 +10,14 @@ public struct ObservationEnvelope: Codable, Equatable, Sendable {
     public let provider: AgentProvider
     public let payload: JSONValue
 
-    public init(provider: AgentProvider, payload: JSONValue) {
+    /// Where the session runs, which no hook payload says.
+    public let locator: SessionLocator?
+
+    public init(provider: AgentProvider, payload: JSONValue, locator: SessionLocator? = nil) {
         protocolVersion = Self.currentVersion
         self.provider = provider
         self.payload = payload
+        self.locator = locator
     }
 
     /// Unknown fields are ignored; unsupported versions and providers are
@@ -43,6 +47,8 @@ public struct ObservationEnvelope: Codable, Equatable, Sendable {
         provider = try fields.decode(AgentProvider.self, forKey: .provider)
         payload = try fields.decode(JSONValue.self, forKey: .payload)
         guard case .object = payload else { throw ValidationError.invalidPayload }
+        // Only a convenience, so a malformed one must not lose the observation.
+        locator = try? fields.decode(SessionLocator.self, forKey: .locator)
     }
 
     public enum ValidationError: Error {

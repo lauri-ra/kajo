@@ -27,7 +27,9 @@ successful write does not guarantee ingestion; delivery is best-effort.
 }
 ```
 
-Providers are `claudeCode` and `codex`; payload must be an object. Unknown
+Providers are `claudeCode` and `codex`; payload must be an object. An optional
+`locator` says where the session runs. The client fills it from its environment
+when wrapping a raw payload, and a malformed one is ignored. Unknown
 envelope fields and provider payload fields are accepted. Malformed JSON,
 unsupported versions/providers, empty frames, and oversized frames close only
 that connection. Extra bytes after the first frame are discarded.

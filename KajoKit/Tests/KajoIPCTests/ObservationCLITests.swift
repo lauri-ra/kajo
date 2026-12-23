@@ -113,7 +113,8 @@ struct ObservationCLITests {
         }
 
         try await run(validObject, endpoint: endpoint, arguments: ["--provider", "codex", "--socket", endpoint.path])
-        let expected = ObservationEnvelope(provider: .codex, payload: .object(["hook_event_name": .string("Stop")]))
+        let expected = ObservationEnvelope(provider: .codex, payload: .object(["hook_event_name": .string("Stop")]),
+                                           locator: SessionLocator(applicationBundleID: "com.example.terminal"))
         try await eventually { inbox.values == [expected] }
     }
 
@@ -167,6 +168,8 @@ struct ObservationCLITests {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments ?? ["--socket", endpoint.path]
+        // Fixed, since the client reports which app it was started from.
+        process.environment = ["__CFBundleIdentifier": "com.example.terminal"]
         process.standardInput = input
         process.standardOutput = output
         process.standardError = errors

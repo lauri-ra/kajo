@@ -137,6 +137,8 @@ private struct ContentVisibility: ViewModifier {
             .opacity(layout.isContentVisible ? 1 : 0)
             .animation(fade, value: layout.isContentVisible)
             .opacity(attached == layout.isEdgeAttached ? 1 : 0)
+            // Hidden content lies over the visible one and must not take its clicks.
+            .allowsHitTesting(isShown && attached == layout.isEdgeAttached)
     }
 }
 

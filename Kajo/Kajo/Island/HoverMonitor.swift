@@ -20,12 +20,15 @@ final class HoverMonitor {
     private var wasOverBody = false
 
     /// A drag that began on the island may wander off it without closing it.
-    private var isPressing = false
+    private(set) var isPressing = false
     private static let clicks: Set<NSEvent.EventType> = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
 
     private let onChange: (EdgeHoverGate.Stage) -> Void
     private let onHover: (Bool) -> Void
     private let onOutsideClick: () -> Void
+
+    /// Called whenever the pointer may have moved.
+    var onSample: () -> Void = {}
 
     init(onChange: @escaping (EdgeHoverGate.Stage) -> Void, onHover: @escaping (Bool) -> Void,
          onOutsideClick: @escaping () -> Void) {
@@ -106,7 +109,7 @@ final class HoverMonitor {
     }
 
     private func sample() {
-        defer { updateSamplingInterval() }
+        defer { updateSamplingInterval(); onSample() }
         let point = NSEvent.mouseLocation
         if NSEvent.pressedMouseButtons & 1 == 0 { isPressing = false }
         let inside = isPressing || regions.contains { HoverRegion.contains(point, in: $0) }

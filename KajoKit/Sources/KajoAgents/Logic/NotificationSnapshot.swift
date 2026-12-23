@@ -4,6 +4,9 @@ import Foundation
 /// session identity; its semantic change is detected separately from heartbeats.
 public struct NotificationCandidate: Equatable, Sendable {
     public let id: String
+
+    /// The one session this is about. Nil for activity, which counts them all.
+    public let sessionID: AgentSessionID?
     public let category: NotificationCategory
     public let createdAt: Date
     public let eligibleUntil: Date?
@@ -48,13 +51,13 @@ public struct NotificationSnapshot: Equatable, Sendable {
             // Reuse the resolver's fixed vocabulary, with only this item so its
             // built-in priority does not override the notification preference.
             let headline = PriorityResolver.collapsed(items: [item], sessions: state.sessions, now: now)
-            return NotificationCandidate(id: item.id, category: category, createdAt: item.createdAt,
+            return NotificationCandidate(id: item.id, sessionID: item.sessionID, category: category, createdAt: item.createdAt,
                                          eligibleUntil: until, headline: headline, activitySignature: nil)
         }
         for session in sessions.values where session.phase == .running {
             let id = "activity:\(session.id.provider.rawValue):\(session.id.providerSessionID)"
             result.append(NotificationCandidate(
-                id: id, category: .activity, createdAt: session.startedAt, eligibleUntil: nil,
+                id: id, sessionID: nil, category: .activity, createdAt: session.startedAt, eligibleUntil: nil,
                 headline: .active(count: sessions.values.count { $0.phase == .running }),
                 activitySignature: session.phase.rawValue + ":" + (session.currentActivity?.label ?? "")
             ))

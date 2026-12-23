@@ -26,10 +26,14 @@ public struct ClaudeCodeIngest: Sendable {
               let data = try? JSONEncoder().encode(envelope.payload),
               let payload = try? JSONDecoder().decode(ClaudeCodeHookPayload.self, from: data)
         else { return [] }
-        return events(from: payload, receivedAt: receivedAt)
+        return events(from: payload, locator: envelope.locator, receivedAt: receivedAt)
     }
 
-    public mutating func events(from payload: ClaudeCodeHookPayload, receivedAt: Date) -> [AgentEvent] {
+    public mutating func events(
+        from payload: ClaudeCodeHookPayload,
+        locator: SessionLocator? = nil,
+        receivedAt: Date
+    ) -> [AgentEvent] {
         var memory = sessions[payload.sessionID] ?? SessionMemory()
         var events: [AgentEvent] = []
 
@@ -49,7 +53,8 @@ public struct ClaudeCodeIngest: Sendable {
                 project: ProjectIdentity(workingDirectory: payload.cwd),
                 capabilities: Self.capabilities,
                 activity: activity,
-                attention: attention
+                attention: attention,
+                locator: locator
             )
         }
 

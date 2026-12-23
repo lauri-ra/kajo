@@ -43,6 +43,10 @@ public struct IslandAlert: Equatable, Sendable, Identifiable {
     /// For feedback the user causes, such as volume. A burst of agent events
     /// must leave this off, or it could hold the island open.
     public let repeatExtendsHold: Bool
+
+    /// Off when the expanded view has nothing to add. The alert then stays under
+    /// the pointer, so it can be clicked instead of being replaced.
+    public let expandsOnHover: Bool
     public let layout: CompactLayout
 
     public init(
@@ -52,6 +56,7 @@ public struct IslandAlert: Equatable, Sendable, Identifiable {
         hold: TimeInterval,
         expiresAt: Date? = nil,
         repeatExtendsHold: Bool = false,
+        expandsOnHover: Bool = true,
         layout: CompactLayout
     ) {
         self.id = id
@@ -60,6 +65,7 @@ public struct IslandAlert: Equatable, Sendable, Identifiable {
         self.hold = hold
         self.expiresAt = expiresAt
         self.repeatExtendsHold = repeatExtendsHold
+        self.expandsOnHover = expandsOnHover
         self.layout = layout
     }
 

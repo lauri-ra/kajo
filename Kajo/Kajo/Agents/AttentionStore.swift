@@ -27,6 +27,8 @@ final class AttentionStore {
     /// SwiftUI observation coalescing. Refreshes carry no arrival identities.
     var onChange: ((NotificationSnapshot, Set<String>, Date) -> Void)?
 
+    func locator(for id: AgentSessionID) -> SessionLocator? { state.session(id)?.locator }
+
     var blockedCount: Int {
         buckets.reduce(0) { count, bucket in
             switch bucket {

@@ -35,6 +35,9 @@ public struct AgentEvent: Sendable, Equatable {
     /// `turnCompleted` and `turnFailed`.
     public let attention: AttentionPayload?
 
+    /// Where the session runs, if known.
+    public let locator: SessionLocator?
+
     public init(
         sessionID: AgentSessionID,
         kind: AgentEventKind,
@@ -44,7 +47,8 @@ public struct AgentEvent: Sendable, Equatable {
         project: ProjectIdentity? = nil,
         capabilities: ProviderCapabilities? = nil,
         activity: ActivitySummary? = nil,
-        attention: AttentionPayload? = nil
+        attention: AttentionPayload? = nil,
+        locator: SessionLocator? = nil
     ) {
         self.sessionID = sessionID
         self.kind = kind
@@ -55,6 +59,7 @@ public struct AgentEvent: Sendable, Equatable {
         self.capabilities = capabilities
         self.activity = activity
         self.attention = attention
+        self.locator = locator
     }
 }
 
@@ -140,6 +145,7 @@ public enum EventReducer {
 
         session.lastActivityAt = now
         if let project = event.project { session.project = project }
+        if let locator = event.locator { session.locator = locator }
         if let capabilities = event.capabilities { session.capabilities = capabilities }
 
         switch event.kind {

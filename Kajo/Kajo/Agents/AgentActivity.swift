@@ -17,6 +17,7 @@ final class AgentActivity: IslandActivity {
 
     /// Keeps the last headline after its alert ends, for the retreat.
     private var headline: CollapsedState = .idle { didSet { if headline != oldValue { revision += 1 } } }
+    private var alertSession: AgentSessionID?
     private var queue = ExpandedQueue() { didSet { if queue != oldValue { revision += 1 } } }
 
     init(store: AttentionStore, settings: NotificationSettings) {
@@ -31,13 +32,31 @@ final class AgentActivity: IslandActivity {
         refresh(now: .now)
     }
 
-    func compactView(for content: IslandPresentation.Content) -> AnyView { AnyView(AgentPill(state: headline)) }
+    func compactView(for content: IslandPresentation.Content) -> AnyView {
+        AnyView(Button { [weak self] in
+            guard let self, let alertSession else { return }
+            open(alertSession)
+        } label: {
+            AgentPill(state: headline)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+        }
+        .buttonStyle(AgentButtonStyle()))
+    }
 
-    func expandedView() -> AnyView { AnyView(AgentQueueView(queue: queue)) }
+    func expandedView() -> AnyView {
+        AnyView(AgentQueueView(queue: queue) { [weak self] id in self?.open(id) })
+    }
 
     func expandedViewDidChange(isOpen: Bool, now: Date) {
         queue.update(buckets: store.buckets, isExpanded: isOpen)
         island?.change(now: now) { $0.setExpanded(expandedContent, for: id, now: now) }
+    }
+
+    /// Goes to the chat and gets out of its way.
+    private func open(_ session: AgentSessionID) {
+        guard let locator = store.locator(for: session), SessionOpener.open(locator) else { return }
+        island?.dismiss(id)
     }
 
     private func refresh(arrivals: Set<String> = [], now: Date) {
@@ -47,9 +66,11 @@ final class AgentActivity: IslandActivity {
                                     isLive: island.hasAlert(from: id), now: now) {
             case .arrive(let alert):
                 headline = alert.headline
+                alertSession = alert.sessionID
                 island.arrive(IslandAlert(alert), from: id, now: now)
             case .update(let alert):
                 headline = alert.headline
+                alertSession = alert.sessionID
                 island.update(IslandAlert(alert), from: id, now: now)
             case .withdraw:
                 island.withdrawAlert(from: id, now: now)
@@ -72,6 +93,7 @@ final class AgentActivity: IslandActivity {
 private extension IslandAlert {
     init(_ alert: AgentAlert) {
         self.init(id: alert.id, urgency: alert.isUrgent ? .urgent : .passive, rank: alert.rank,
-                  hold: alert.hold, expiresAt: alert.expiresAt, layout: .belowNotch(width: 280, height: 24))
+                  hold: alert.hold, expiresAt: alert.expiresAt,
+                  expandsOnHover: alert.isListed, layout: .belowNotch(width: 280, height: 24))
     }
 }

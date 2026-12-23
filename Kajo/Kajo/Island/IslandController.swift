@@ -49,6 +49,7 @@ final class IslandController {
             hover?.reset()
             change { $0.close(now: $1) }
         })
+        hover?.onSample = { [weak self] in self?.updateClickThrough() }
         swipe = SwipeMonitor(isActive: { [weak self] event in
             guard let self else { return false }
             return presentation.phase == .expanded && event.window === panel && hover?.isPointerInside == true
@@ -85,6 +86,16 @@ final class IslandController {
     func expand(_ id: ActivityID) {
         change { $0.expand(id, now: $1) }
         if presentation.phase == .expanded { hover?.openFromMenu() }
+    }
+
+    /// Clears an activity off the island once the user has acted on it. The pointer
+    /// is still there, so hovering must not open anything until it leaves.
+    func dismiss(_ id: ActivityID) {
+        hover?.reset()
+        change {
+            $0.withdrawAlert(from: id, now: $1)
+            $0.close(now: $1)
+        }
     }
 
     /// The one way to change what the island shows. Group related changes in a
@@ -227,12 +238,23 @@ private extension IslandController {
         if island.rootView != view { island.rootView = view }
 
         container.interactiveRects = layout.clickRegion.map { [$0] } ?? []
-        panel.ignoresMouseEvents = layout.clickRegion == nil
+        updateClickThrough()
         reach = presentation.phase == .expanded ? layout.hoverBody.map { $0.union(reach ?? $0) } : nil
         hover?.updateRegions(layout.hoverRegions + (reach.map { [$0] } ?? []), body: layout.hoverBody,
                              sensor: metrics.recoverySensor, lip: metrics.recoveryLipFrame,
                              usesEdgeRecovery: layout.usesEdgeRecovery)
         if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    /// The panel covers the whole screen, and once it accepts clicks macOS gives it
+    /// every one of them, even where it is empty. So it accepts them only while the
+    /// pointer is on the island, or while a drag that began there continues.
+    func updateClickThrough() {
+        guard let panel else { return }
+        let point = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let accepts = !container.interactiveRects.isEmpty
+            && (hover?.isPressing == true || container.interactiveRects.contains { $0.contains(point) })
+        if panel.ignoresMouseEvents == accepts { panel.ignoresMouseEvents = !accepts }
     }
 
     var compactSlot: IslandSlot {

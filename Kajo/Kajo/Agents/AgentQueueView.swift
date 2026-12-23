@@ -53,6 +53,7 @@ struct AgentQueueMetrics {
 struct AgentQueueView: View {
 
     let queue: ExpandedQueue
+    let open: (AgentSessionID) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: AgentQueueMetrics.sectionSpacing) {
@@ -93,12 +94,20 @@ struct AgentQueueView: View {
 
             ForEach(section.rows) { row in
                 switch row {
-                case .attention(let attention): AttentionRowView(row: attention)
-                case .session(let session): BackgroundRow(session: session)
+                case .attention(let attention):
+                    rowButton(attention.item.sessionID) { AttentionRowView(row: attention) }
+                case .session(let session):
+                    rowButton(session.id) { BackgroundRow(session: session) }
                 case .removed(_, let projectName): RemovedRow(projectName: projectName)
                 }
             }
         }
+    }
+
+    private func rowButton(_ id: AgentSessionID, @ViewBuilder label: () -> some View) -> some View {
+        let row = label()
+        return Button { open(id) } label: { row.contentShape(.rect) }
+            .buttonStyle(AgentButtonStyle())
     }
 
     private func title(for kind: AttentionBucket.Kind) -> String {

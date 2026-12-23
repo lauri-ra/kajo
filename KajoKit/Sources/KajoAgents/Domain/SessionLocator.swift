@@ -35,6 +35,9 @@ public struct SessionLocator: Codable, Sendable, Equatable {
     /// Ghostty's identifier for a single terminal surface.
     public let ghosttySurfaceID: String?
 
+    /// The owning application's own name for the chat, when it has one.
+    public let hostSessionID: String?
+
     public init(
         processID: Int32? = nil,
         terminalProcessID: Int32? = nil,
@@ -44,7 +47,8 @@ public struct SessionLocator: Codable, Sendable, Equatable {
         workingDirectory: String? = nil,
         tmuxPane: String? = nil,
         cmuxPanelID: String? = nil,
-        ghosttySurfaceID: String? = nil
+        ghosttySurfaceID: String? = nil,
+        hostSessionID: String? = nil
     ) {
         self.processID = processID
         self.terminalProcessID = terminalProcessID
@@ -55,5 +59,27 @@ public struct SessionLocator: Codable, Sendable, Equatable {
         self.tmuxPane = tmuxPane
         self.cmuxPanelID = cmuxPanelID
         self.ghosttySurfaceID = ghosttySurfaceID
+        self.hostSessionID = hostSessionID
+    }
+}
+
+extension SessionLocator {
+    public static let claudeAppBundleID = "com.anthropic.claudefordesktop"
+
+    /// Reads what an agent passes on to its hooks. macOS sets the first variable
+    /// for everything an app starts, the Claude app the second for its own chats.
+    public init?(environment: [String: String]) {
+        let application = environment["__CFBundleIdentifier"]
+        let hostSession = environment["CLAUDE_CODE_HOST_SESSION_ID"]
+        guard application != nil || hostSession != nil else { return nil }
+        self.init(applicationBundleID: application, hostSessionID: hostSession)
+    }
+
+    /// Opens this exact chat in the Claude app. The identifier comes from outside,
+    /// so anything but the expected form is refused rather than put in a link.
+    public var claudeChatURL: URL? {
+        guard applicationBundleID == Self.claudeAppBundleID, let id = hostSessionID,
+              id.wholeMatch(of: /local_[A-Za-z0-9\-]{1,64}/) != nil else { return nil }
+        return URL(string: "claude://code/continue?session=\(id)")
     }
 }

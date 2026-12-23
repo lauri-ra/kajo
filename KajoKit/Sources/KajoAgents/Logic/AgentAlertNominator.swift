@@ -3,6 +3,9 @@ import Foundation
 /// The one agent item worth interrupting for, in plain terms any presenter can use.
 public struct AgentAlert: Equatable, Sendable {
     public let id: String
+
+    /// The session to go to. Nil when the alert is not about a single one.
+    public let sessionID: AgentSessionID?
     public let category: NotificationCategory
 
     /// Follows the user's category order. Higher is stronger.
@@ -12,6 +15,9 @@ public struct AgentAlert: Equatable, Sendable {
     public let headline: CollapsedState
 
     public var isUrgent: Bool { category.isBlocked }
+
+    /// Whether the open list says more about this. Completions are never listed.
+    public var isListed: Bool { category != .completion }
 }
 
 public enum AgentAlertChange: Equatable, Sendable {
@@ -71,6 +77,7 @@ public struct AgentAlertNominator: Equatable, Sendable {
         func alert(for candidate: NotificationCandidate) -> AgentAlert {
             AgentAlert(
                 id: candidate.id,
+                sessionID: candidate.sessionID,
                 category: candidate.category,
                 rank: NotificationCategory.allCases.count - preferences.rank(of: candidate.category),
                 hold: preferences.hold(for: candidate.category),

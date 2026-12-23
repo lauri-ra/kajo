@@ -169,6 +169,7 @@ extension IslandPresentation {
     /// What hovering opens. Nil when the content on screen has no expanded view,
     /// or when an empty island has nothing to offer.
     public var hoverTarget: ActivityID? {
+        if let (_, alert) = shownAlert, !alert.expandsOnHover { return nil }
         if isCompactVisible, let id = content?.activity {
             return canExpand(id) ? id : nil
         }
