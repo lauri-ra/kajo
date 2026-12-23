@@ -91,14 +91,13 @@ struct ExpandedQueueTests {
 
     @Test func newRowsAndSectionsWaitUntilTheNextOpening() {
         let input = item("input")
-        let completion = item("finished", kind: .readyForReview)
         var queue = ExpandedQueue()
-        queue.update(buckets: buckets([input, completion]), isExpanded: true)
+        queue.update(buckets: buckets([input]), isExpanded: true)
         let originalSections = queue.sections
 
         let approval = item("approval", kind: .approval)
         let problem = item("failure", kind: .problem)
-        let latest = buckets([input, completion, approval, problem], sessions: [session(), session("extra")])
+        let latest = buckets([input, approval, problem], sessions: [session(), session("extra")])
         queue.update(buckets: latest, isExpanded: true)
 
         #expect(queue.sections == originalSections)
@@ -107,10 +106,10 @@ struct ExpandedQueueTests {
         queue.update(buckets: latest, isExpanded: false)
         queue.update(buckets: latest, isExpanded: true)
 
-        #expect(queue.sections.map(\.kind) == [.needsYou, .problems, .readyForReview, .background])
+        #expect(queue.sections.map(\.kind) == [.needsYou, .problems, .background])
         #expect(queue.sections[0].rows.map(\.id) == [.attention(approval.id), .attention(input.id)])
         #expect(queue.sections[1].rows.map(\.id) == [.attention(problem.id)])
-        #expect(queue.sections[3].rows.count == 2)
+        #expect(queue.sections[2].rows.count == 2)
         #expect(queue.newItemCount == 0)
     }
 
@@ -169,7 +168,7 @@ struct ExpandedQueueTests {
         ])
 
         var resumed = first
-        resumed.phase = .idle
+        resumed.phase = .running
         queue.update(buckets: buckets(sessions: [resumed, second]), isExpanded: true)
         #expect(queue.sections[0].rows == [.session(resumed), .session(second)])
         #expect(queue.newItemCount == 0)

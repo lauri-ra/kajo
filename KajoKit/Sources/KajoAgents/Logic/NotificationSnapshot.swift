@@ -51,11 +51,11 @@ public struct NotificationSnapshot: Equatable, Sendable {
             return NotificationCandidate(id: item.id, category: category, createdAt: item.createdAt,
                                          eligibleUntil: until, headline: headline, activitySignature: nil)
         }
-        for session in sessions.values where session.phase == .starting || session.phase == .running {
+        for session in sessions.values where session.phase == .running {
             let id = "activity:\(session.id.provider.rawValue):\(session.id.providerSessionID)"
             result.append(NotificationCandidate(
                 id: id, category: .activity, createdAt: session.startedAt, eligibleUntil: nil,
-                headline: .active(count: sessions.values.count { $0.phase == .starting || $0.phase == .running }),
+                headline: .active(count: sessions.values.count { $0.phase == .running }),
                 activitySignature: session.phase.rawValue + ":" + (session.currentActivity?.label ?? "")
             ))
         }

@@ -59,8 +59,8 @@ struct PriorityResolverBucketTests {
     private let authAPI = makeSession("sess-auth", projectName: "auth-api")
     private let website = makeSession("sess-web", provider: .codex, projectName: "website")
 
-    /// One item of every kind lands in its own section, in reading order.
-    @Test func everyKindReachesItsOwnSectionInOrder() {
+    /// Sections come in reading order, and a finished turn gets none.
+    @Test func sectionsComeInOrderWithoutCompletions() {
         let items = [
             makeItem("t1", in: authAPI, kind: .readyForReview, createdAt: at(-10)),
             makeItem("t2", in: authAPI, kind: .problem, createdAt: at(-20)),
@@ -69,7 +69,7 @@ struct PriorityResolverBucketTests {
 
         let buckets = PriorityResolver.buckets(items: items, sessions: [authAPI, website], now: noon)
 
-        #expect(buckets.map(\.kind) == [.needsYou, .problems, .readyForReview, .background])
+        #expect(buckets.map(\.kind) == [.needsYou, .problems, .background])
     }
 
     /// Same section, approvals first, because a blocked agent cannot proceed.
@@ -177,7 +177,8 @@ struct PriorityResolverFilteringTests {
 
 @Suite("PriorityResolver background section")
 struct PriorityResolverBackgroundTests {
-    @Test func onlyLiveSessionsAppear() {
+    /// Nobody has prompted a `starting` session, and an `idle` one is doing nothing.
+    @Test func onlySessionsAtWorkAppear() {
         let sessions: [AgentSession] = [
             makeSession("a", phase: .starting),
             makeSession("b", phase: .running),
@@ -190,7 +191,7 @@ struct PriorityResolverBackgroundTests {
         let background = PriorityResolver.buckets(items: [], sessions: sessions, now: noon)
             .first { $0.kind == .background }
 
-        #expect(background?.sessions.map(\.providerSessionID) == ["a", "b", "c", "d"])
+        #expect(background?.sessions.map(\.providerSessionID) == ["b", "d"])
     }
 
     @Test func sessionsAreOrderedByStartTimeThenIdentity() {
@@ -223,11 +224,10 @@ struct PriorityResolverCollapsedTests {
             makeSession("c", phase: .running),
         ]
 
-        #expect(PriorityResolver.collapsed(items: [], sessions: sessions, now: noon) == .active(count: 3))
+        #expect(PriorityResolver.collapsed(items: [], sessions: sessions, now: noon) == .active(count: 2))
     }
 
     /// The island says "active", so only sessions doing something are counted.
-    /// The others still appear as background rows under their real phase.
     @Test func idleAndUnknownSessionsDoNotCountAsActive() {
         let sessions = [
             makeSession("a", phase: .idle),
@@ -366,16 +366,13 @@ struct PriorityResolverCompletionDecayTests {
     }
 
     @Test(arguments: [SessionPhase.running, .idle])
-    func aSixMinuteOldCompletionStaysInReviewButReleasesTheIsland(_ phase: SessionPhase) {
+    func aSixMinuteOldCompletionReleasesTheIsland(_ phase: SessionPhase) {
         let session = makeSession("website", phase: phase)
         let finished = makeItem("t1", in: session, kind: .readyForReview, createdAt: at(-360))
 
         let collapsed = PriorityResolver.collapsed(items: [finished], sessions: [session], now: noon)
-        let review = PriorityResolver.buckets(items: [finished], sessions: [session], now: noon)
-            .first { $0.kind == .readyForReview }
 
         #expect(collapsed == (phase == .running ? .active(count: 1) : .idle))
-        #expect(review?.attentionRows.map(\.item) == [finished])
     }
 
     @Test func anOlderCompletionDoesNotHideARecentOne() {
@@ -388,10 +385,6 @@ struct PriorityResolverCompletionDecayTests {
 
         #expect(PriorityResolver.collapsed(items: items, sessions: sessions, now: noon)
             == .completion(text: "auth-api ready"))
-
-        let review = PriorityResolver.buckets(items: items, sessions: sessions, now: noon)
-            .first { $0.kind == .readyForReview }
-        #expect(review?.attentionRows.map(\.item) == [old, recent])
     }
 
     @Test func anOlderApprovalStillTakesTheCollapsedIsland() {

@@ -9,7 +9,9 @@ public enum PriorityResolver {
 
     // MARK: - Public entry points
 
-    /// Groups everything waiting into the four sections of the expanded island.
+    /// Groups what is blocked, broken or working into the sections of the expanded
+    /// island. Finished turns are only announced: a list of agents doing nothing
+    /// says little, and the person still has to find the right chat themselves.
     ///
     /// Sections always come back in the same relative order, and empty ones are
     /// omitted so a heading never appears above nothing.
@@ -28,7 +30,8 @@ public enum PriorityResolver {
                 item: item,
                 projectName: projectName(for: item.sessionID, in: names)
             )
-            rows[section(for: rank(of: item)), default: []].append(row)
+            guard let section = section(for: rank(of: item)) else { continue }
+            rows[section, default: []].append(row)
         }
 
         let background = backgroundSessions(sessions)
@@ -36,7 +39,6 @@ public enum PriorityResolver {
         var result: [AttentionBucket] = []
         if let needsYou = rows[.needsYou] { result.append(.needsYou(needsYou)) }
         if let problems = rows[.problems] { result.append(.problems(problems)) }
-        if let review = rows[.readyForReview] { result.append(.readyForReview(review)) }
         if !background.isEmpty { result.append(.background(background)) }
         return result
     }
@@ -51,8 +53,8 @@ public enum PriorityResolver {
         sessions: [AgentSession],
         now: Date
     ) -> CollapsedState {
-        // Older completions yield the ambient surface but remain in the expanded
-        // review queue. This is a presentation limit, not an item expiry.
+        // Older completions yield the ambient surface. This is a presentation
+        // limit, not an item expiry.
         let visible = stillWaiting(items, at: now).filter { item in
             item.kind != .readyForReview
                 || now.timeIntervalSince(item.createdAt) < EventReducer.completionVisibilityDuration
@@ -111,12 +113,12 @@ public enum PriorityResolver {
 
     /// Which section a rank is drawn in. Both problem ranks share *Problems*: grouping
     /// and priority are separate questions, so both appear under one heading with
-    /// the confirmed one listed first.
-    private static func section(for rank: Rank) -> AttentionBucket.Kind {
+    /// the confirmed one listed first. Completions have no section.
+    private static func section(for rank: Rank) -> AttentionBucket.Kind? {
         switch rank {
         case .pendingApproval, .pendingInput: .needsYou
         case .confirmedProblem, .inferredProblem: .problems
-        case .unseenCompletion: .readyForReview
+        case .unseenCompletion: nil
         }
     }
 
@@ -149,12 +151,12 @@ public enum PriorityResolver {
         }
     }
 
-    /// Live sessions only. `stale` is excluded on purpose: a session believed
+    /// Sessions in use only. `stale` is excluded on purpose: a session believed
     /// dead reaches the island as an inferred problem item raised by the liveness
     /// monitor, and listing it here as well would show it twice.
     private static func backgroundSessions(_ sessions: [AgentSession]) -> [AgentSession] {
         sessions
-            .filter { $0.phase.isLive }
+            .filter { $0.phase.isListed }
             .sorted { lhs, rhs in
                 if lhs.startedAt != rhs.startedAt { return lhs.startedAt < rhs.startedAt }
                 return sortKey(lhs.id) < sortKey(rhs.id)
@@ -211,24 +213,22 @@ public enum PriorityResolver {
 }
 
 private extension SessionPhase {
-    /// Whether the process is believed to still exist. Kept off `SessionPhase`
-    /// itself because where to draw this line is a decision about what the island
-    /// lists, not a fact about the phases.
-    var isLive: Bool {
+    /// Whether the session gets a background row. `starting` does not: the Claude
+    /// app starts sessions by itself for chats nobody has typed in, and the first
+    /// prompt makes one `running`. `idle` does not, as it is doing nothing.
+    var isListed: Bool {
         switch self {
-        case .starting, .running, .idle, .unknown: true
-        case .ended, .stale: false
+        case .running, .unknown: true
+        case .starting, .idle, .ended, .stale: false
         }
     }
 
-    /// Whether the agent is believed to be doing something. Narrower than
-    /// `isLive` for honesty: the island says "active", and a session waiting for
-    /// its next prompt is not. Idle and unknown sessions still get background
-    /// rows under their real phase.
+    /// Whether the agent is known to be doing something. Narrower than `isListed`,
+    /// because the island says "active" and that would be a guess for `unknown`.
     var isWorking: Bool {
         switch self {
-        case .starting, .running: true
-        case .idle, .unknown, .ended, .stale: false
+        case .running: true
+        case .starting, .idle, .unknown, .ended, .stale: false
         }
     }
 }

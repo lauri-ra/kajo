@@ -256,6 +256,27 @@ struct EventReducerSessionTests {
 
 @Suite("EventReducer attention resolution")
 struct EventReducerResolutionTests {
+    @Test func aNewTurnSettlesEarlierResultsOfThatSessionOnly() {
+        let state = EventReducer.reduce([
+            makeEvent(.turnCompleted, at: at(-300), turnID: "turn-1"),
+            makeEvent(.turnFailed, at: at(-200), turnID: "turn-2"),
+            makeEvent(.turnCompleted, at: at(-200), session: codex, turnID: "turn-1"),
+            makeEvent(.turnStarted, at: at(-100), turnID: "turn-3"),
+        ], now: noon)
+
+        #expect(state.items.filter { $0.status == .pending }.map(\.sessionID) == [codex])
+    }
+
+    /// Follow-up work restarts the turn it belongs to, whose result is still new.
+    @Test func restartingTheSameTurnKeepsItsResult() {
+        let state = EventReducer.reduce([
+            makeEvent(.turnCompleted, at: at(-300)),
+            makeEvent(.turnStarted, at: at(-200)),
+        ], now: noon)
+
+        #expect(state.items.map(\.status) == [.pending])
+    }
+
     /// Answering in the terminal must clear the island. Without this the queue
     /// keeps advertising a settled question and starts lying.
     @Test func answeringInTheTerminalHandlesTheItem() {

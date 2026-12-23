@@ -15,7 +15,7 @@ final class AttentionStore {
     /// user's notification preferences independently of this blocked-first view.
     private(set) var collapsed: CollapsedState = .idle
 
-    /// The four sections of the expanded island. Published alongside `collapsed`
+    /// The sections of the expanded island. Published alongside `collapsed`
     /// rather than derived on demand, because the card's height depends on how
     /// many rows there are, and the window has to be re-framed before it is drawn.
     private(set) var buckets: [AttentionBucket] = []
@@ -31,7 +31,7 @@ final class AttentionStore {
         buckets.reduce(0) { count, bucket in
             switch bucket {
             case .needsYou(let rows), .problems(let rows): count + rows.count
-            case .readyForReview, .background: count
+            case .background: count
             }
         }
     }
@@ -45,7 +45,7 @@ final class AttentionStore {
     /// without a clock the island would keep showing a request the agent gave up
     /// on. Five seconds is short enough that nobody notices the delay and long
     /// enough to leave the CPU alone. The same clock lets older completions
-    /// yield the collapsed island while remaining in the review queue.
+    /// yield the collapsed island.
     private static let tickInterval: Duration = .seconds(5)
 
     /// Starts the clock. Separate from `init` because a running timer belongs to

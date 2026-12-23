@@ -30,10 +30,7 @@ public enum AttentionBucket: Identifiable, Sendable, Equatable {
     /// Something went wrong, or looks like it did.
     case problems([AttentionRow])
 
-    /// Finished work nobody has looked at yet.
-    case readyForReview([AttentionRow])
-
-    /// Live sessions that need nothing. Ambient context, not a queue.
+    /// Sessions at work that need nothing. Ambient context, not a queue.
     case background([AgentSession])
 
     /// The section, without its contents, so ordering and list identity can name
@@ -41,7 +38,6 @@ public enum AttentionBucket: Identifiable, Sendable, Equatable {
     public enum Kind: String, Sendable, CaseIterable {
         case needsYou
         case problems
-        case readyForReview
         case background
     }
 
@@ -49,7 +45,6 @@ public enum AttentionBucket: Identifiable, Sendable, Equatable {
         switch self {
         case .needsYou: .needsYou
         case .problems: .problems
-        case .readyForReview: .readyForReview
         case .background: .background
         }
     }
@@ -59,10 +54,10 @@ public enum AttentionBucket: Identifiable, Sendable, Equatable {
     public var id: Kind { kind }
 
     /// The attention rows here, or nothing for `background`. Lets one piece of
-    /// view code draw all three attention sections.
+    /// view code draw both attention sections.
     public var attentionRows: [AttentionRow] {
         switch self {
-        case let .needsYou(rows), let .problems(rows), let .readyForReview(rows):
+        case let .needsYou(rows), let .problems(rows):
             rows
         case .background:
             []
@@ -73,7 +68,7 @@ public enum AttentionBucket: Identifiable, Sendable, Equatable {
     public var sessions: [AgentSession] {
         switch self {
         case .background(let sessions): sessions
-        case .needsYou, .problems, .readyForReview: []
+        case .needsYou, .problems: []
         }
     }
 }

@@ -111,8 +111,8 @@ public enum EventReducer {
     /// to be revised once Kajo has watched real sessions.
     public static let requestLifetime: TimeInterval = 10 * 60
 
-    /// How long a completion can occupy the collapsed island. The item stays
-    /// pending in the expanded review queue after this interval.
+    /// How long a completion can occupy the collapsed island. It is never listed in
+    /// the expanded one.
     public static let completionVisibilityDuration: TimeInterval = 5 * 60
 
     /// Applies one event. This is the entry point the app uses, since events
@@ -149,6 +149,7 @@ public enum EventReducer {
 
         case .turnStarted:
             session.phase = .running
+            state = settleEarlierTurns(before: event, in: state, now: now)
 
         case .activityStarted:
             session.phase = .running
@@ -308,9 +309,36 @@ public enum EventReducer {
         return state
     }
 
+    /// Prompting an agent again means its earlier results have been seen, so an old
+    /// failure leaves the list and an old completion stops being announced. The turn being started is skipped, as
+    /// follow-up work reports under the turn it belongs to.
+    private static func settleEarlierTurns(
+        before event: AgentEvent,
+        in state: AgentState,
+        now: Date
+    ) -> AgentState {
+        guard event.turnID != nil else { return state }
+        var state = state
+        for var item in state.items
+        where item.sessionID == event.sessionID
+            && item.status == .pending
+            && (item.kind == .readyForReview || item.kind == .problem)
+            && item.createdAt <= event.occurredAt {
+            let current = AttentionItem.makeID(
+                sessionID: event.sessionID,
+                kind: item.kind,
+                discriminator: discriminator(for: item.kind, event: event)
+            )
+            guard item.id != current else { continue }
+            item.status = .handled
+            item.resolvedAt = now
+            state.put(item)
+        }
+        return state
+    }
+
     /// A request nobody can answer any more is clutter, not attention. Finished
-    /// turns survive: the session ending does not make its output less worth
-    /// looking at.
+    /// turns survive, so a one-off run that exits at once is still announced.
     private static func expirePendingRequests(
         for sessionID: AgentSessionID,
         in state: AgentState,

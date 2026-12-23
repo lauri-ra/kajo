@@ -97,7 +97,9 @@ public struct ClaudeCodeIngest: Sendable {
 
         switch payload.event {
         case .sessionStart:
-            events.append(event(.sessionStarted))
+            // Compacting reports a start in the middle of a turn, which must not
+            // make a working session look unused.
+            if payload.source != "compact" { events.append(event(.sessionStarted)) }
 
         case .userPromptSubmit:
             resolveMainAgentApprovals()

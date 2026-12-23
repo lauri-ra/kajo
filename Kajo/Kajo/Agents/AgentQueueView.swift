@@ -44,7 +44,7 @@ struct AgentQueueMetrics {
     }
 }
 
-/// The island once someone has looked at it: the queue, in the four sections the
+/// The island once someone has looked at it: the queue, in the sections the
 /// resolver supplies, with positions held for the current hover interaction.
 ///
 /// This is the first surface allowed to show provider text — a tool's arguments,
@@ -105,7 +105,6 @@ struct AgentQueueView: View {
         switch kind {
         case .needsYou: "Needs you"
         case .problems: "Problems"
-        case .readyForReview: "Ready for review"
         case .background: "Background"
         }
     }

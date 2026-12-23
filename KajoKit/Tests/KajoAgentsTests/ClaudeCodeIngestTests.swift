@@ -89,6 +89,15 @@ struct ClaudeCodeIngestLifecycleTests {
         #expect(session.currentActivity?.label == "Read .gitignore")
     }
 
+    @Test func compactingMidTurnKeepsTheSessionRunning() throws {
+        let state = replay([
+            try envelope("user-prompt-submit.json"),
+            try envelope("session-start.json", ["source": "compact"]),
+        ])
+
+        #expect(state.session(sessionID(lifecycleSession))?.phase == .running)
+    }
+
     /// No payload carries a timestamp, so receipt time is the only honest one.
     @Test func everyEventIsStampedWithTheSuppliedReceiptTime() throws {
         var ingest = ClaudeCodeIngest()
