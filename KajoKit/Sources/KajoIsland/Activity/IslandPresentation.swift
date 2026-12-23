@@ -101,7 +101,8 @@ extension IslandPresentation {
         // The pause is for a run of events the user did not cause.
         if alert.urgency == .immediate { quietUntil = nil }
         guard quietUntil == nil, let next = nextWaiting(at: now) else { return }
-        if let (_, shown) = shownAlert, next.alert.urgency <= shown.urgency { return }
+        // One action of the user's follows another at once.
+        if let (_, shown) = shownAlert, next.alert.urgency <= shown.urgency, next.alert.urgency != .immediate { return }
         show(next.alert, from: next.id, now: now)
     }
 

@@ -9,7 +9,7 @@ let package = Package(
         .library(name: "KajoAgents", targets: ["KajoAgents"]),
         .library(name: "KajoMusic", targets: ["KajoMusic"]),
         .library(name: "KajoBattery", targets: ["KajoBattery"]),
-        .library(name: "KajoVolume", targets: ["KajoVolume"]),
+        .library(name: "KajoControls", targets: ["KajoControls"]),
         .library(name: "KajoIPC", targets: ["KajoIPC"]),
         .executable(name: "kajo-observe", targets: ["KajoObserve"]),
     ],
@@ -20,7 +20,7 @@ let package = Package(
         .target(name: "KajoAgents"),
         .target(name: "KajoMusic"),
         .target(name: "KajoBattery"),
-        .target(name: "KajoVolume"),
+        .target(name: "KajoControls"),
         .target(name: "KajoIPC", dependencies: ["KajoAgents"]),
         .executableTarget(
             name: "KajoObserve",
@@ -33,7 +33,7 @@ let package = Package(
         .testTarget(name: "KajoAgentsTests", dependencies: ["KajoAgents", "KajoIsland"]),
         .testTarget(name: "KajoMusicTests", dependencies: ["KajoMusic"]),
         .testTarget(name: "KajoBatteryTests", dependencies: ["KajoBattery"]),
-        .testTarget(name: "KajoVolumeTests", dependencies: ["KajoVolume"]),
+        .testTarget(name: "KajoControlsTests", dependencies: ["KajoControls"]),
         .testTarget(name: "KajoIPCTests", dependencies: ["KajoIPC", "KajoAgents"]),
     ]
 )

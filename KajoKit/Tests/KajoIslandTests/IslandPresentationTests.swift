@@ -697,6 +697,18 @@ struct IslandFeedbackTests {
         #expect(rig.shown == .volume)
     }
 
+    @Test func oneActionReplacesAnotherAndTheApprovalStillReturns() {
+        var rig = Rig()
+        rig.arrive(approval(), at: 0)
+        rig.arrive(key, .volume, at: 1)
+        rig.arrive(key, .battery, at: 1.5)
+        #expect(rig.shown == .battery)
+        rig.arrive(key, .volume, at: 2)
+        #expect(rig.shown == .volume)
+        rig.advance(3.6)
+        #expect(rig.alertID == "approval")
+    }
+
     @Test func isNotOfferedBehindAnOpenView() {
         var rig = Rig()
         #expect(rig.island.canShowAlerts)

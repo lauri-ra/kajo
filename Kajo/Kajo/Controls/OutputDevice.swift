@@ -1,6 +1,6 @@
 import AudioToolbox
 import CoreAudio
-import KajoVolume
+import KajoControls
 
 /// The speakers or headphones sound plays through right now.
 struct OutputDevice {
