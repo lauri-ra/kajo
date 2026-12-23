@@ -217,6 +217,7 @@ private extension IslandController {
             layout: layout,
             isExpanded: presentation.phase == .expanded,
             reduceMotion: presentation.motion.isReduced,
+            isCompactShown: presentation.content != nil,
             compact: compactSlot,
             compactFrame: lastContent.map { IslandLayout.compactFrame(of: $0.layout, on: metrics) } ?? .zero,
             expanded: expandedSlot,

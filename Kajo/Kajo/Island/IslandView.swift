@@ -7,6 +7,10 @@ struct IslandView: View, Equatable {
     var layout: IslandLayout?
     var isExpanded = false
     var reduceMotion = false
+
+    /// False when `compact` only holds what was last shown. Fading that out while
+    /// the open view fades in would flash an old alert.
+    var isCompactShown = false
     var compact = IslandSlot()
     var compactFrame: CGRect = .zero
     var expanded = IslandSlot()
@@ -84,7 +88,7 @@ struct IslandView: View, Equatable {
                 .transition(.opacity)
         }
         .animation(contentFade, value: compact.activity)
-        .modifier(ContentVisibility(isShown: !isExpanded, layout: layout, attached: attached, fade: contentFade))
+        .modifier(ContentVisibility(isShown: isCompactShown, layout: layout, attached: attached, fade: contentFade))
     }
 
     private func expandedContent(_ layout: IslandLayout, attached: Bool) -> some View {
