@@ -45,6 +45,7 @@ struct MusicExpandedView: View {
     let music: MusicDisplay
     let press: (PlaybackControls.Action) -> Void
     let seek: (TimeInterval) -> Void
+    let openPlayer: () -> Void
     let openPrivacySettings: () -> Void
 
     @State private var isScrubbing = false
@@ -53,18 +54,9 @@ struct MusicExpandedView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                ArtworkView(image: music.artwork, size: 52, radius: 11)
-                    .overlay { Color.black.opacity(music.isPlaying ? 0 : 0.4) }
-                    .scaleEffect(music.isPlaying || reduceMotion ? 1 : 0.85)
-                    .animation(.spring(response: 0.4, dampingFraction: 0.75), value: music.isPlaying)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(music.track.title.isEmpty ? "Unknown track" : music.track.title)
-                        .fontWeight(.semibold).foregroundStyle(.white)
-                    Text(music.track.artist).foregroundStyle(MusicMetrics.gray)
-                }
-                .font(.system(size: 13))
-                .lineLimit(1)
-                Spacer(minLength: 0)
+                Button(action: openPlayer) { trackInfo }
+                    .buttonStyle(DimmingButtonStyle())
+                    .accessibilityHint("Opens the player")
                 WaveformView(isPlaying: music.isPlaying && !isScrubbing, isMoving: music.isOpen && !reduceMotion, height: 14,
                              framesPerSecond: 30)
                     .padding(.trailing, 4)
@@ -94,6 +86,25 @@ struct MusicExpandedView: View {
         .frame(height: MusicMetrics.height)
     }
 
+    private var trackInfo: some View {
+        HStack(spacing: 14) {
+            ArtworkView(image: music.artwork, size: 52, radius: 11)
+                .overlay { Color.black.opacity(music.isPlaying ? 0 : 0.4) }
+                .scaleEffect(music.isPlaying || reduceMotion ? 1 : 0.85)
+                .animation(.spring(response: 0.4, dampingFraction: 0.75), value: music.isPlaying)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(music.track.title.isEmpty ? "Unknown track" : music.track.title)
+                    .fontWeight(.semibold).foregroundStyle(.white)
+                Text(music.track.artist).foregroundStyle(MusicMetrics.gray)
+            }
+            .font(.system(size: 13))
+            .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        // The empty space after a short title belongs to it too.
+        .contentShape(.rect)
+    }
+
     /// Without permission the buttons could do nothing.
     private var permissionNote: some View {
         HStack {
@@ -104,6 +115,16 @@ struct MusicExpandedView: View {
                 .fontWeight(.semibold).foregroundStyle(.white)
         }
         .font(.system(size: 11))
+    }
+}
+
+/// Dims while pressed, and brightens slowly so that even a quick click is seen.
+private struct DimmingButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let isPressed = configuration.isPressed
+        configuration.label
+            .opacity(isPressed ? 0.6 : 1)
+            .animation(.easeOut(duration: isPressed ? 0.05 : 0.45), value: isPressed)
     }
 }
 
