@@ -27,7 +27,7 @@ successful write does not guarantee ingestion; delivery is best-effort.
 }
 ```
 
-Providers are `claudeCode`, `codex`, and `gemini`; payload must be an object. An optional
+Providers are `claudeCode`, `codex`, `gemini`, and `antigravity`; payload must be an object. An optional
 `locator` says where the session runs. The client fills it from its environment
 when wrapping a raw payload, and a malformed one is ignored. It also names the
 agent's process, the first one above the hook that is not a shell, so that Kajo

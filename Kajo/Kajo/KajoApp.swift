@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let store = AttentionStore()
     let settings = NotificationSettings()
-    let agentHooks = [AgentHooks(.claudeCode), AgentHooks(.codex), AgentHooks(.gemini)]
+    let agentHooks = [AgentHooks(.claudeCode), AgentHooks(.codex), AgentHooks(.gemini), AgentHooks(.antigravity)]
     let displays = DisplaySelection()
     let loginItem = LoginItem()
     private(set) lazy var simulator = EventSimulator(store: store)
@@ -41,7 +41,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var agentIngest = AgentIngest()
     private lazy var agentProcesses = AgentProcessWatcher { [weak self] id in
         guard let self else { return }
+        antigravitySteps.forget(id)
         store.apply(agentIngest.sessionVanished(id, at: .now))
+    }
+    private lazy var antigravitySteps = AntigravityStepWatcher { [weak self] message, isWaiting in
+        guard let self else { return }
+        store.apply(agentIngest.approval(for: message, isWaiting: isWaiting, at: .now))
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -83,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentHooks.forEach { $0.didIngest(event) }
             agentProcesses.follow(event)
         }
+        antigravitySteps.follow(envelope)
     }
 }
 

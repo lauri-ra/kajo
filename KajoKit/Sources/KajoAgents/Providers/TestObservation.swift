@@ -20,17 +20,22 @@ public struct TestObservation: Sendable {
                 "notification_type": .string("ToolPermission"),
                 "details": .object(["type": .string("mcp"), "toolName": .string("Test observation")]),
             ])
+        case .antigravity:
+            // None of its own messages asks for approval.
+            try payload(event: "KajoTest", extra: [
+                "toolCall": .object(["id": .string("test"), "name": .string("Test observation")]),
+            ])
         }
     }
 
     public func endPayload() throws -> Data {
-        try payload(event: "SessionEnd")
+        try payload(event: sessionID.provider == .antigravity ? "KajoTestEnd" : "SessionEnd")
     }
 
     private func payload(event: String, extra: [String: JSONValue] = [:]) throws -> Data {
         let common: [String: JSONValue] = [
-            "hook_event_name": .string(event),
-            "session_id": .string(sessionID.providerSessionID),
+            sessionID.provider == .antigravity ? "hookEventName" : "hook_event_name": .string(event),
+            sessionID.provider == .antigravity ? "conversationId" : "session_id": .string(sessionID.providerSessionID),
             "cwd": .string("/Kajo test"),
             "transcript_path": .string(""),
         ]

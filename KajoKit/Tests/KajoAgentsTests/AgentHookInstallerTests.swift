@@ -70,6 +70,26 @@ struct AgentHookInstallerTests {
         #expect(try readJSON(at: url) as NSDictionary == before)
     }
 
+    @Test func antigravityHooksAreASetOfTheirOwn() throws {
+        let installer = AgentHookInstaller.antigravity
+        let workspace = try TempDirectory()
+        let url = workspace.url.appending(path: "hooks.json")
+        try Data(#"{"hooks":{"Stop":[{"command":"mine"}]}}"#.utf8).write(to: url)
+        let before = try readJSON(at: url) as NSDictionary
+        #expect(installer.health(at: url, executablePath: binaryV1) == .notInstalled)
+        try installer.install(at: url, executablePath: binaryV1)
+        #expect(installer.health(at: url, executablePath: binaryV1) == .installed)
+        #expect(installer.health(at: url, executablePath: binaryWithSpaces) == .outdated)
+
+        let set = try #require(try readJSON(at: url)["kajo"] as? [String: [[String: Any]]])
+        #expect(Set(set.keys) == Set(installer.observedEvents))
+        #expect(set["Stop"]?.first?["command"] as? String == binaryV1 + " --provider antigravity")
+        #expect((set["PreToolUse"]?.first?["hooks"] as? [[String: Any]])?.count == 1)
+
+        try installer.uninstall(at: url)
+        #expect(try readJSON(at: url) as NSDictionary == before)
+    }
+
     @Test func preservesExistingSettingsAndUserHooksAcrossInstallAndUninstall() throws {
         let workspace = try TempDirectory()
         let settingsURL = workspace.url.appending(path: "settings.json")

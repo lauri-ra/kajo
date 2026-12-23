@@ -3,7 +3,7 @@ import Foundation
 /// Installs, inspects, repairs, and removes Kajo's observation hooks in an
 /// agent's configuration file without disturbing unrelated settings or user hooks.
 ///
-/// All of them share the format. New hooks go last, because Codex
+/// All but Antigravity share the format. New hooks go last, because Codex
 /// remembers which hooks the user trusts by their position.
 public struct AgentHookInstaller: Sendable {
     public let provider: AgentProvider
@@ -13,6 +13,11 @@ public struct AgentHookInstaller: Sendable {
 
     /// Relative to the home directory.
     public let settingsPath: String
+
+    /// Antigravity's file holds named sets of hooks, so Kajo has one of its own
+    /// there. The others list everyone's hooks together under each event.
+    private var hasOwnSet: Bool { provider == .antigravity }
+    private static let ownSet = "kajo"
 
     public static let claudeCode = AgentHookInstaller(
         provider: .claudeCode,
@@ -33,6 +38,12 @@ public struct AgentHookInstaller: Sendable {
         observedEvents: ["SessionStart", "BeforeAgent", "BeforeTool", "AfterTool",
                          "Notification", "AfterAgent", "SessionEnd"],
         settingsPath: ".gemini/settings.json"
+    )
+
+    public static let antigravity = AgentHookInstaller(
+        provider: .antigravity,
+        observedEvents: ["SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop"],
+        settingsPath: ".gemini/config/hooks.json"
     )
 
     public enum Health: Equatable, Sendable {
@@ -81,6 +92,11 @@ public struct AgentHookInstaller: Sendable {
 
         guard let root = try? parseRootObject(data) else {
             return .invalidConfiguration
+        }
+        if hasOwnSet {
+            guard let set = root[Self.ownSet] else { return .notInstalled }
+            guard let command = try? command(forExecutablePath: executablePath) else { return .outdated }
+            return set as? NSDictionary == ownSet(command: command) as NSDictionary ? .installed : .outdated
         }
         guard let hooks = root["hooks"] as? [String: Any] else {
             return .notInstalled
@@ -157,7 +173,21 @@ public struct AgentHookInstaller: Sendable {
 
 private extension AgentHookInstaller {
 
+    /// Only tool events take a matcher.
+    func ownSet(command: String) -> [String: Any] {
+        let handler: [String: Any] = ["type": "command", "command": command]
+        return Dictionary(uniqueKeysWithValues: observedEvents.map { event in
+            (event, event.hasSuffix("ToolUse") ? [["matcher": "", "hooks": [handler]]] : [handler])
+        })
+    }
+
     func mergeHooks(into root: inout [String: Any], expectedCommand: String) -> Bool {
+        if hasOwnSet {
+            let set = ownSet(command: expectedCommand)
+            guard root[Self.ownSet] as? NSDictionary != set as NSDictionary else { return false }
+            root[Self.ownSet] = set
+            return true
+        }
         var hooks = (root["hooks"] as? [String: Any]) ?? [:]
         var changed = root["hooks"] == nil
         let observedSet = Set(observedEvents)
@@ -231,6 +261,7 @@ private extension AgentHookInstaller {
     }
 
     func removeHooks(from root: inout [String: Any]) -> Bool {
+        if hasOwnSet { return root.removeValue(forKey: Self.ownSet) != nil }
         guard var hooks = root["hooks"] as? [String: Any] else { return false }
         var changed = false
 
@@ -377,7 +408,7 @@ private extension AgentHookInstaller {
             throw Error.invalidConfiguration
         }
 
-        if let rawHooks = root["hooks"] {
+        if !hasOwnSet, let rawHooks = root["hooks"] {
             guard let hooks = rawHooks as? [String: Any] else {
                 throw Error.invalidConfiguration
             }

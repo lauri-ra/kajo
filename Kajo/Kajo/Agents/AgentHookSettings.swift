@@ -175,6 +175,7 @@ private struct AgentHookCard: View {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
         case .gemini: "Gemini CLI"
+        case .antigravity: "Antigravity"
         }
     }
 
