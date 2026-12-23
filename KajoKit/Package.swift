@@ -10,6 +10,8 @@ let package = Package(
         .library(name: "KajoMusic", targets: ["KajoMusic"]),
         .library(name: "KajoBattery", targets: ["KajoBattery"]),
         .library(name: "KajoControls", targets: ["KajoControls"]),
+        .library(name: "KajoHeadphones", targets: ["KajoHeadphones"]),
+        .library(name: "KajoFocus", targets: ["KajoFocus"]),
         // Loaded by Apple's `perl`, so it has to be a library file of its own.
         .library(name: "KajoNowPlaying", type: .dynamic, targets: ["KajoNowPlaying"]),
         .library(name: "KajoIPC", targets: ["KajoIPC"]),
@@ -23,6 +25,8 @@ let package = Package(
         .target(name: "KajoMusic"),
         .target(name: "KajoBattery"),
         .target(name: "KajoControls"),
+        .target(name: "KajoHeadphones"),
+        .target(name: "KajoFocus"),
         .target(name: "KajoNowPlaying"),
         .target(name: "KajoIPC", dependencies: ["KajoAgents"]),
         .executableTarget(
@@ -37,6 +41,8 @@ let package = Package(
         .testTarget(name: "KajoMusicTests", dependencies: ["KajoMusic"]),
         .testTarget(name: "KajoBatteryTests", dependencies: ["KajoBattery"]),
         .testTarget(name: "KajoControlsTests", dependencies: ["KajoControls"]),
+        .testTarget(name: "KajoHeadphonesTests", dependencies: ["KajoHeadphones"]),
+        .testTarget(name: "KajoFocusTests", dependencies: ["KajoFocus"]),
         .testTarget(name: "KajoIPCTests", dependencies: ["KajoIPC", "KajoAgents"]),
     ]
 )

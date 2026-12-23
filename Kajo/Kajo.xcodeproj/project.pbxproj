@@ -13,6 +13,8 @@
 		CF14B0D43014024E007D3A5B /* KajoBattery in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0D53014024E007D3A5B /* KajoBattery */; };
 		CF14B0D73014024E007D3A5B /* KajoControls in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0D83014024E007D3A5B /* KajoControls */; };
 		CF14B0DA3014024E007D3A5B /* KajoNowPlaying in Embed Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0DB3014024E007D3A5B /* KajoNowPlaying */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		CF14B0DD3014024E007D3A5B /* KajoHeadphones in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0DE3014024E007D3A5B /* KajoHeadphones */; };
+		CF14B0DF3014024E007D3A5B /* KajoFocus in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0E03014024E007D3A5B /* KajoFocus */; };
 		CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C33014024E007D3A5B /* KajoIPC */; };
 		CF14B0C63014024E007D3A5B /* kajo-observe in Embed Helpers */ = {isa = PBXBuildFile; productRef = CF14B0C53014024E007D3A5B /* kajo-observe */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -65,6 +67,8 @@
 				CF14B0D13014024E007D3A5B /* KajoMusic in Frameworks */,
 				CF14B0D43014024E007D3A5B /* KajoBattery in Frameworks */,
 				CF14B0D73014024E007D3A5B /* KajoControls in Frameworks */,
+				CF14B0DD3014024E007D3A5B /* KajoHeadphones in Frameworks */,
+				CF14B0DF3014024E007D3A5B /* KajoFocus in Frameworks */,
 				CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -117,6 +121,8 @@
 				CF14B0D53014024E007D3A5B /* KajoBattery */,
 				CF14B0D83014024E007D3A5B /* KajoControls */,
 				CF14B0DB3014024E007D3A5B /* KajoNowPlaying */,
+				CF14B0DE3014024E007D3A5B /* KajoHeadphones */,
+				CF14B0E03014024E007D3A5B /* KajoFocus */,
 				CF14B0C33014024E007D3A5B /* KajoIPC */,
 				CF14B0C53014024E007D3A5B /* kajo-observe */,
 			);
@@ -394,6 +400,14 @@
 		CF14B0DB3014024E007D3A5B /* KajoNowPlaying */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = KajoNowPlaying;
+		};
+		CF14B0DE3014024E007D3A5B /* KajoHeadphones */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KajoHeadphones;
+		};
+		CF14B0E03014024E007D3A5B /* KajoFocus */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KajoFocus;
 		};
 		CF14B0C33014024E007D3A5B /* KajoIPC */ = {
 			isa = XCSwiftPackageProductDependency;

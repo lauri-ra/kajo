@@ -26,10 +26,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var agents = AgentActivity(store: store, settings: settings)
     let music = MusicActivity()
     let battery = BatteryActivity()
+    let headphones = HeadphoneActivity()
+    let focus = FocusActivity()
     let volume = LevelActivity.volume()
     let brightness = LevelActivity.brightness()
     let demo = DemoActivity()
-    private lazy var activities: [any IslandActivity] = [agents, music, battery, volume, brightness, demo]
+    private lazy var activities: [any IslandActivity] = [agents, music, battery, headphones, focus, volume,
+                                                              brightness, demo]
     private(set) lazy var activityPreferences = ActivityPreferences(activities: activities)
     private(set) lazy var island = IslandController(displays: displays, activities: activities,
                                                     preferences: activityPreferences)
@@ -41,6 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents.start(on: island)
         music.start(on: island)
         battery.start(on: island)
+        headphones.start(on: island)
+        focus.start(on: island)
         volume.start(on: island)
         brightness.start(on: island)
         demo.start(on: island)
@@ -109,6 +114,10 @@ struct KajoApp: App {
                     Button("Plug in") { delegate.battery.simulate(.pluggedIn) }
                     Button("Unplug") { delegate.battery.simulate(.unplugged) }
                     Button("Run low") { delegate.battery.simulate(.low) }
+                }
+                Menu("Headphones") {
+                    Button("Connect") { delegate.headphones.simulate(isLow: false) }
+                    Button("Run low") { delegate.headphones.simulate(isLow: true) }
                 }
                 Divider()
                 SimulatorMenu(store: delegate.store, simulator: delegate.simulator)
