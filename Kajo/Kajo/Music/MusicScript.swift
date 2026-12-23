@@ -13,27 +13,6 @@ nonisolated enum MusicScript {
         case failed
     }
 
-    enum Command: Sendable {
-        // Not a toggle: pressing twice must not undo what the icon shows.
-        case play, pause
-
-        /// Like the keyboard's key: back to the start of the track, or to the
-        /// previous one when already there.
-        case previous, next
-        case seek(TimeInterval)
-
-        fileprivate var source: String {
-            switch self {
-            case .play: "play"
-            case .pause: "pause"
-            case .previous: "back track"
-            case .next: "next track"
-            // Always a decimal point, whatever the user's region.
-            case .seek(let position): "set player position to \(String(format: "%.2f", position))"
-            }
-        }
-    }
-
     /// One at a time, so quick clicks take effect in the order they were made.
     private static let commands = DispatchQueue(label: "com.lauri-ra.Kajo.music-commands", qos: .userInitiated)
 
@@ -78,11 +57,11 @@ nonisolated enum MusicScript {
 
     /// Returns whether the user has denied permission. Other failures, such as a
     /// radio station with no next track, need no reaction.
-    static func send(_ command: Command) async -> Bool {
+    static func send(_ command: PlayerCommand) async -> Bool {
         let source = """
             if application id "com.apple.Music" is running then
               with timeout of 120 seconds
-                tell application id "com.apple.Music" to \(command.source)
+                tell application id "com.apple.Music" to \(command.script)
               end timeout
             end if
             """
@@ -126,5 +105,18 @@ nonisolated enum MusicScript {
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: 160,
         ] as CFDictionary)
+    }
+}
+
+private nonisolated extension PlayerCommand {
+    var script: String {
+        switch self {
+        case .play: "play"
+        case .pause: "pause"
+        case .previous: "back track"
+        case .next: "next track"
+        // Always a decimal point, whatever the user's region.
+        case .seek(let position): "set player position to \(String(format: "%.2f", position))"
+        }
     }
 }

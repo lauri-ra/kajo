@@ -10,6 +10,8 @@ let package = Package(
         .library(name: "KajoMusic", targets: ["KajoMusic"]),
         .library(name: "KajoBattery", targets: ["KajoBattery"]),
         .library(name: "KajoControls", targets: ["KajoControls"]),
+        // Loaded by Apple's `perl`, so it has to be a library file of its own.
+        .library(name: "KajoNowPlaying", type: .dynamic, targets: ["KajoNowPlaying"]),
         .library(name: "KajoIPC", targets: ["KajoIPC"]),
         .executable(name: "kajo-observe", targets: ["KajoObserve"]),
     ],
@@ -21,6 +23,7 @@ let package = Package(
         .target(name: "KajoMusic"),
         .target(name: "KajoBattery"),
         .target(name: "KajoControls"),
+        .target(name: "KajoNowPlaying"),
         .target(name: "KajoIPC", dependencies: ["KajoAgents"]),
         .executableTarget(
             name: "KajoObserve",

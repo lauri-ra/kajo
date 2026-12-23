@@ -3,7 +3,7 @@ import KajoMusic
 
 /// Follows Apple Music without polling: its broadcasts say when something
 /// changed, and a question fills in the artwork.
-final class MusicPlayer: NSObject {
+final class MusicPlayer: NSObject, Player {
     private static let bundleID = "com.apple.Music"
 
     private(set) var session = MusicSession()
@@ -74,7 +74,7 @@ final class MusicPlayer: NSObject {
 
     /// Asks afterwards, since going back to the start of the same track may not
     /// be announced.
-    func skip(_ command: MusicScript.Command) {
+    func skip(_ command: PlayerCommand) {
         guard isStarted, isRunning else { return }
         Task {
             await send(command)
@@ -89,16 +89,9 @@ final class MusicPlayer: NSObject {
         skip(.seek(position))
     }
 
-    /// Returns whether the player could be brought forward.
-    func open() -> Bool {
-        let workspace = NSWorkspace.shared
-        guard isRunning, let app = workspace.urlForApplication(withBundleIdentifier: Self.bundleID) else { return false }
-        // Opening a running app also brings back a window that was closed.
-        workspace.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
-        return true
-    }
+    func open() -> Bool { NSWorkspace.shared.bringForward(Self.bundleID) }
 
-    private func send(_ command: MusicScript.Command) async {
+    private func send(_ command: PlayerCommand) async {
         guard await MusicScript.send(command), !isDenied else { return }
         isDenied = true
         onChange?()

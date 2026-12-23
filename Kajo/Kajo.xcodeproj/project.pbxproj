@@ -12,6 +12,7 @@
 		CF14B0D13014024E007D3A5B /* KajoMusic in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0D03014024E007D3A5B /* KajoMusic */; };
 		CF14B0D43014024E007D3A5B /* KajoBattery in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0D53014024E007D3A5B /* KajoBattery */; };
 		CF14B0D73014024E007D3A5B /* KajoControls in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0D83014024E007D3A5B /* KajoControls */; };
+		CF14B0DA3014024E007D3A5B /* KajoNowPlaying in Embed Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0DB3014024E007D3A5B /* KajoNowPlaying */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		CF14B0C43014024E007D3A5B /* KajoIPC in Frameworks */ = {isa = PBXBuildFile; productRef = CF14B0C33014024E007D3A5B /* KajoIPC */; };
 		CF14B0C63014024E007D3A5B /* kajo-observe in Embed Helpers */ = {isa = PBXBuildFile; productRef = CF14B0C53014024E007D3A5B /* kajo-observe */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -26,6 +27,17 @@
 				CF14B0C63014024E007D3A5B /* kajo-observe in Embed Helpers */,
 			);
 			name = "Embed Helpers";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF14B0DC3014024E007D3A5B /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				CF14B0DA3014024E007D3A5B /* KajoNowPlaying in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -88,6 +100,7 @@
 				CF14B0AA3014024E007D3A5B /* Frameworks */,
 				CF14B0AB3014024E007D3A5B /* Resources */,
 				CF14B0C73014024E007D3A5B /* Embed Helpers */,
+				CF14B0DC3014024E007D3A5B /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
@@ -103,6 +116,7 @@
 				CF14B0D03014024E007D3A5B /* KajoMusic */,
 				CF14B0D53014024E007D3A5B /* KajoBattery */,
 				CF14B0D83014024E007D3A5B /* KajoControls */,
+				CF14B0DB3014024E007D3A5B /* KajoNowPlaying */,
 				CF14B0C33014024E007D3A5B /* KajoIPC */,
 				CF14B0C53014024E007D3A5B /* kajo-observe */,
 			);
@@ -377,6 +391,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		CF14B0DB3014024E007D3A5B /* KajoNowPlaying */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KajoNowPlaying;
+		};
 		CF14B0C33014024E007D3A5B /* KajoIPC */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = KajoIPC;

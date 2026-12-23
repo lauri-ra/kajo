@@ -182,3 +182,50 @@ struct MusicSessionTests {
         #expect(session.nowPlaying == nil)
     }
 }
+
+@Suite("Playback in other apps")
+struct SystemPlaybackTests {
+    private func read(_ json: String) -> (playback: SystemPlayback?, artwork: Data?)? { SystemPlayback.read(Data(json.utf8)) }
+
+    @Test func readsAReport() throws {
+        let report = try #require(read("""
+            {"app":"com.spotify.client","isPlaying":true,"title":"Song","artist":"Artist","album":"Album",
+             "duration":200.5,"position":12.25,"artwork":"AQI="}
+            """))
+        #expect(report.playback?.app == "com.spotify.client")
+        #expect(report.playback?.nowPlaying == playing(duration: 200.5, position: 12.25))
+        #expect(report.artwork == Data([1, 2]))
+    }
+
+    @Test func aVideoMayHaveOnlyATitle() throws {
+        let report = try #require(read(#"{"app":"com.google.Chrome","isPlaying":false,"title":"Video"}"#))
+        #expect(report.playback?.nowPlaying == paused(Track(title: "Video")))
+        #expect(report.artwork == nil)
+    }
+
+    @Test func tellsMissingArtworkFromUnchangedArtwork() throws {
+        let report = try #require(read(#"{"app":"a","isPlaying":true,"title":"Song","artwork":""}"#))
+        #expect(report.artwork == Data())
+    }
+
+    @Test func nothingPlayingAndNonsenseAreNotTheSame() throws {
+        let nothing = try #require(read(#"{"isPlaying":false}"#))
+        #expect(nothing.playback == nil)
+        let untitled = try #require(read(#"{"app":"a","isPlaying":true,"title":""}"#))
+        #expect(untitled.playback != nil && untitled.playback?.nowPlaying == nil)
+        #expect(read("oops") == nil)
+    }
+
+    @Test func theCurrentPlayerIsShownUnlessOnlyAppleMusicPlays() {
+        #expect(PlayerSource.choose(appleMusic: nil, other: nil) == .appleMusic)
+        #expect(PlayerSource.choose(appleMusic: playing(), other: nil) == .appleMusic)
+        #expect(PlayerSource.choose(appleMusic: playing(), other: playing(other)) == .otherApp)
+        #expect(PlayerSource.choose(appleMusic: paused(), other: paused(other)) == .otherApp)
+        #expect(PlayerSource.choose(appleMusic: playing(), other: paused(other)) == .appleMusic)
+    }
+
+    @Test func commandsAreSentAsLines() {
+        #expect(PlayerCommand.pause.reporterLine == "pause\n")
+        #expect(PlayerCommand.seek(61.5).reporterLine == "seek 61.50\n")
+    }
+}

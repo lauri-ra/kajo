@@ -3,7 +3,8 @@ import KajoIsland
 import KajoMusic
 import SwiftUI
 
-/// Puts Apple Music on the island. The only type that knows both sides.
+/// Puts what is playing on the island, from Apple Music or any other app. The only
+/// type that knows both sides.
 final class MusicActivity: IslandActivity {
     let id = ActivityID(rawValue: "music")
     let title = "Music"
@@ -11,7 +12,16 @@ final class MusicActivity: IslandActivity {
     let expandedWidth = MusicMetrics.width
     private(set) var revision = 0
 
-    private let player = MusicPlayer()
+    private let appleMusic: any Player = MusicPlayer()
+    private let otherApp: any Player = OtherPlayer()
+
+    /// The one on the island, which the buttons control.
+    private var player: any Player {
+        switch PlayerSource.choose(appleMusic: appleMusic.session.nowPlaying, other: otherApp.session.nowPlaying) {
+        case .appleMusic: appleMusic
+        case .otherApp: otherApp
+        }
+    }
     private weak var island: IslandController?
     private var hide: Task<Void, Never>?
 
@@ -20,12 +30,13 @@ final class MusicActivity: IslandActivity {
 
     func start(on island: IslandController) {
         self.island = island
-        player.onChange = { [weak self] in self?.refresh() }
+        for player in [appleMusic, otherApp] { player.onChange = { [weak self] in self?.refresh() } }
     }
 
     /// Nothing is asked of Apple Music, and so no permission, while switched off.
+    /// Nor does the helper process for other apps run.
     func enabledDidChange(_ isEnabled: Bool) {
-        if isEnabled { player.start() } else { player.stop() }
+        for player in [appleMusic, otherApp] { if isEnabled { player.start() } else { player.stop() } }
     }
 
     func compactView(for content: IslandPresentation.Content) -> AnyView { AnyView(MusicCompactView(music: lastShown)) }
@@ -52,11 +63,11 @@ final class MusicActivity: IslandActivity {
     func expandedViewDidChange(isOpen: Bool, now: Date) {
         lastShown.isOpen = isOpen
         revision += 1
-        if isOpen { player.ask() }
+        if isOpen { appleMusic.ask(); otherApp.ask() }
     }
 
     private func refresh() {
-        let now = Date.now, session = player.session
+        let now = Date.now, player = player, session = player.session
         var next = lastShown
         next.isPlaying = session.nowPlaying?.isPlaying ?? false
         if let playing = session.nowPlaying {
