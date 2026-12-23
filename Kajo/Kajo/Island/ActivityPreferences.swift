@@ -46,45 +46,27 @@ struct ActivitySettingsView: View {
 
     var body: some View {
         let ordered = preferences.ordered
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Activities").font(.title2.bold())
+        SettingsPage {
             Text("Choose what the island can show. When several want to stay visible, the highest one wins.")
                 .foregroundStyle(.secondary)
-            Text("Drag to reorder, or use the arrow buttons.")
-                .font(.caption).foregroundStyle(.secondary)
-
-            ForEach(Array(ordered.enumerated()), id: \.element.id) { index, activity in
-                row(activity, at: index, isLast: index == ordered.count - 1)
-                    .padding(10)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                    .draggable(activity.id.rawValue)
-                    .dropDestination(for: String.self) { values, _ in
-                        guard let moved = ordered.first(where: { $0.id.rawValue == values.first }) else { return false }
-                        preferences.move(moved.id, to: index)
-                        return true
+            ReorderableRows(ids: ordered.map(\.id), title: { id in
+                ordered.first { $0.id == id }?.title ?? ""
+            }, move: preferences.move) { id in
+                if let activity = ordered.first(where: { $0.id == id }) {
+                    Toggle(isOn: Binding(get: {
+                        preferences.settings.isEnabled(id)
+                    }, set: { preferences.setEnabled($0, for: id) })) {
+                        HStack(spacing: 6) {
+                            // Symbols differ in width, which would misalign the titles.
+                            Image(systemName: activity.symbolName).frame(width: 22)
+                            Text(activity.title)
+                        }
                     }
+                    Spacer()
+                }
             }
-        }
-        .padding(24)
-        .frame(width: 570)
-    }
-
-    private func row(_ activity: any IslandActivity, at index: Int, isLast: Bool) -> some View {
-        HStack {
-            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-            Toggle(isOn: Binding(get: {
-                preferences.settings.isEnabled(activity.id)
-            }, set: { preferences.setEnabled($0, for: activity.id) })) {
-                Label(activity.title, systemImage: activity.symbolName)
-            }
-            Spacer()
-            Button { preferences.move(activity.id, to: index - 1) } label: { Image(systemName: "chevron.up") }
-                .disabled(index == 0)
-                .accessibilityLabel("Move \(activity.title) up")
-            Button { preferences.move(activity.id, to: index + 1) } label: { Image(systemName: "chevron.down") }
-                .disabled(isLast)
-                .accessibilityLabel("Move \(activity.title) down")
+            Text("Drag to reorder, or use the arrows.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }

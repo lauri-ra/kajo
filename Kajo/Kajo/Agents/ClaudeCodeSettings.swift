@@ -111,8 +111,7 @@ struct ClaudeCodeSettingsView: View {
     let hooks: ClaudeCodeHooks
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Claude Code").font(.title2.bold())
+        SettingsPage {
             Text("Hooks tell Kajo when Claude Code needs approval or finishes. Kajo only observes and never answers for you.")
                 .foregroundStyle(.secondary)
 
@@ -155,9 +154,6 @@ struct ClaudeCodeSettingsView: View {
             Text("Shows a test approval in the queue for a few seconds. It checks Kajo's side only, so it works before hooks are installed.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(24)
-        .frame(width: 570)
         .onAppear { hooks.refresh() }
         // The file can change while this window sits in the background.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in

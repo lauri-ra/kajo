@@ -34,37 +34,46 @@ final class NotificationSettings {
 struct NotificationSettingsView: View {
     let settings: NotificationSettings
 
+    /// Few enough to scan. A saved duration that is not listed is added.
+    private static let durations: [TimeInterval] = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Notifications").font(.title2.bold())
-            Text("Choose what brings Kajo into view. Your queue always keeps every category.")
+        let preferences = settings.preferences
+        SettingsPage {
+            Text("Choose what brings Kajo into view, highest priority first. Your queue always keeps every category.")
                 .foregroundStyle(.secondary)
 
-            Stepper(value: Binding(get: { settings.preferences.duration }, set: { value in
-                settings.edit { $0.duration = value }
-            }), in: 1...30, step: 1) {
-                Text("Default duration: \(Int(settings.preferences.duration)) seconds")
-            }
-
-            Text("Priority · Highest first").font(.headline)
-            Text("Drag to reorder, or use the arrow buttons. Durations count readable time.")
-                .font(.caption).foregroundStyle(.secondary)
-
-            ForEach(settings.preferences.order, id: \.self) { category in
-                categoryRow(category)
-                    .padding(10)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                    .draggable(category.rawValue)
-                    .dropDestination(for: String.self) { values, _ in
-                        guard let raw = values.first, let moved = NotificationCategory(rawValue: raw),
-                              let index = settings.preferences.order.firstIndex(of: category) else { return false }
-                        settings.move(moved, to: index)
-                        return true
+            ReorderableRows(ids: preferences.order, title: \.title, move: settings.move) { category in
+                Toggle(category.title, isOn: Binding(get: {
+                    preferences.enabled.contains(category)
+                }, set: { enabled in
+                    settings.edit { value in
+                        if enabled { value.enabled.insert(category) } else { value.enabled.remove(category) }
                     }
+                }))
+                Spacer()
+                Picker("\(category.title) duration", selection: Binding(get: {
+                    preferences.overrides[category]
+                }, set: { value in settings.edit { $0.overrides[category] = value } })) {
+                    Text("Default").tag(TimeInterval?.none)
+                    Divider()
+                    ForEach(durations(including: preferences.overrides[category]), id: \.self) {
+                        Text(label($0)).tag(TimeInterval?.some($0))
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
             }
+
+            Picker("Default duration", selection: Binding(get: { preferences.duration }, set: { value in
+                settings.edit { $0.duration = value }
+            })) {
+                ForEach(durations(including: preferences.duration), id: \.self) { Text(label($0)).tag($0) }
+            }
+            .fixedSize()
 
             HStack {
-                Text(settings.preferences.enabled.isEmpty
+                Text(preferences.enabled.isEmpty
                      ? "All notifications are off. Show queue and hover still work."
                      : "Hover a notification to hold it open.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -72,49 +81,13 @@ struct NotificationSettingsView: View {
                 Button("Restore defaults") { settings.edit { $0 = .defaults } }
             }
         }
-        .padding(24)
-        .frame(width: 570)
     }
 
-    private func categoryRow(_ category: NotificationCategory) -> some View {
-        let index = settings.preferences.order.firstIndex(of: category) ?? 0
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-                Toggle(category.title, isOn: Binding(get: {
-                    settings.preferences.enabled.contains(category)
-                }, set: { enabled in
-                    settings.edit { value in
-                        if enabled { value.enabled.insert(category) } else { value.enabled.remove(category) }
-                    }
-                }))
-                Spacer()
-                Button { settings.move(category, to: index - 1) } label: { Image(systemName: "chevron.up") }
-                    .disabled(index == 0)
-                    .accessibilityLabel("Move \(category.title) up")
-                Button { settings.move(category, to: index + 1) } label: { Image(systemName: "chevron.down") }
-                    .disabled(index == settings.preferences.order.count - 1)
-                    .accessibilityLabel("Move \(category.title) down")
-            }
-            HStack {
-                Toggle("Custom duration", isOn: Binding(get: {
-                    settings.preferences.overrides[category] != nil
-                }, set: { custom in
-                    settings.edit { $0.overrides[category] = custom ? $0.duration : nil }
-                }))
-                .accessibilityLabel("Custom duration for \(category.title)")
-                Spacer()
-                if let hold = settings.preferences.overrides[category] {
-                    Stepper("\(Int(hold)) seconds", value: Binding(get: {
-                        settings.preferences.hold(for: category)
-                    }, set: { value in settings.edit { $0.overrides[category] = value } }), in: 1...30, step: 1)
-                        .accessibilityLabel("\(category.title) duration")
-                } else {
-                    Text("Use default").foregroundStyle(.secondary)
-                }
-            }
-            .font(.caption)
-        }
+    private func durations(including saved: TimeInterval?) -> [TimeInterval] {
+        Set(Self.durations + [saved].compactMap { $0 }).sorted()
+    }
+
+    private func label(_ duration: TimeInterval) -> String {
+        duration == 1 ? "1 second" : "\(Int(duration)) seconds"
     }
 }
