@@ -3,9 +3,13 @@
 The `KajoAgents` target defines `ObservationEnvelope` and validates provider JSON.
 The `KajoIPC` target owns Darwin socket I/O and has no AppKit dependency. The
 app delegate starts and stops one `ObservationListener`, stamps each envelope
-with its receipt time, and hands it to `ClaudeCodeIngest` on the main queue;
-the resulting events go to `AttentionStore`. Codex envelopes are accepted but
-not yet mapped. Payloads are not persisted.
+with its receipt time, and hands it to `AgentIngest` on the main queue, which
+picks the ingest for the provider. The resulting events go to `AttentionStore`.
+Payloads are not persisted.
+
+Antigravity's hooks do not say that a tool call waits for approval. For those,
+`AntigravityStepWatcher` reads the step's status from Antigravity's own database
+while the call is open, and reports through the same ingest.
 
 ## Version 1 wire format
 
@@ -78,5 +82,5 @@ The app bundles this client at `Kajo.app/Contents/Helpers/kajo-observe`. The
 Agents tab in Settings installs, repairs, and removes hooks that call it,
 and can send a test observation through it.
 
-Claude Code observations appear in the attention queue alongside simulated
+Observations appear in the attention queue alongside simulated
 sessions; the simulator's reset clears both.
