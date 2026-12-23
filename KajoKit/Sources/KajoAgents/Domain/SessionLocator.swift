@@ -68,11 +68,11 @@ extension SessionLocator {
 
     /// Reads what an agent passes on to its hooks. macOS sets the first variable
     /// for everything an app starts, the Claude app the second for its own chats.
-    public init?(environment: [String: String]) {
+    public init?(environment: [String: String], processID: Int32? = nil) {
         let application = environment["__CFBundleIdentifier"]
         let hostSession = environment["CLAUDE_CODE_HOST_SESSION_ID"]
-        guard application != nil || hostSession != nil else { return nil }
-        self.init(applicationBundleID: application, hostSessionID: hostSession)
+        guard application != nil || hostSession != nil || processID != nil else { return nil }
+        self.init(processID: processID, applicationBundleID: application, hostSessionID: hostSession)
     }
 
     /// Opens this exact chat in the Claude app. The identifier comes from outside,

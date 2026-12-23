@@ -75,6 +75,9 @@ public enum AgentEventKind: String, Sendable, CaseIterable {
     case attentionResolved
     case turnCompleted
     case turnFailed
+
+    /// Stopped by the user, who therefore needs no telling.
+    case turnInterrupted
     case sessionEnded
 }
 
@@ -209,6 +212,10 @@ public enum EventReducer {
                 for: event,
                 in: state
             )
+
+        case .turnInterrupted:
+            session.phase = .idle
+            session.currentActivity = nil
 
         case .sessionEnded:
             session.phase = .ended

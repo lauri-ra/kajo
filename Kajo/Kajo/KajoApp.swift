@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let store = AttentionStore()
     let settings = NotificationSettings()
-    let claudeCodeHooks = ClaudeCodeHooks()
+    let agentHooks = [AgentHooks(.claudeCode), AgentHooks(.codex)]
     let displays = DisplaySelection()
     let loginItem = LoginItem()
     private(set) lazy var simulator = EventSimulator(store: store)
@@ -38,7 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var island = IslandController(displays: displays, activities: activities,
                                                     preferences: activityPreferences)
     private var observationListener: ObservationListener?
-    private var claudeCodeIngest = ClaudeCodeIngest()
+    private var agentIngest = AgentIngest()
+    private lazy var agentProcesses = AgentProcessWatcher { [weak self] id in
+        guard let self else { return }
+        store.apply(agentIngest.sessionVanished(id, at: .now))
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.start()
@@ -72,11 +76,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observationListener?.stop()
     }
 
-    /// Codex envelopes produce no events until its ingest exists.
     private func ingest(_ envelope: ObservationEnvelope, receivedAt: Date) {
-        let events = claudeCodeIngest.events(from: envelope, receivedAt: receivedAt)
+        let events = agentIngest.events(from: envelope, receivedAt: receivedAt)
         store.apply(events)
-        for event in events { claudeCodeHooks.didIngest(event) }
+        for event in events {
+            agentHooks.forEach { $0.didIngest(event) }
+            agentProcesses.follow(event)
+        }
     }
 }
 
@@ -153,8 +159,8 @@ struct KajoApp: App {
                     .tabItem { Label("Activities", systemImage: "square.stack") }
                 NotificationSettingsView(settings: delegate.settings)
                     .tabItem { Label("Notifications", systemImage: "bell") }
-                ClaudeCodeSettingsView(hooks: delegate.claudeCodeHooks)
-                    .tabItem { Label("Claude Code", systemImage: "terminal") }
+                AgentHookSettingsView(agents: delegate.agentHooks)
+                    .tabItem { Label("Agents", systemImage: "terminal") }
             }
         }
     }

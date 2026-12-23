@@ -114,7 +114,8 @@ struct ObservationCLITests {
 
         try await run(validObject, endpoint: endpoint, arguments: ["--provider", "codex", "--socket", endpoint.path])
         let expected = ObservationEnvelope(provider: .codex, payload: .object(["hook_event_name": .string("Stop")]),
-                                           locator: SessionLocator(applicationBundleID: "com.example.terminal"))
+                                           locator: SessionLocator(processID: ProcessInfo.processInfo.processIdentifier,
+                                                                   applicationBundleID: "com.example.terminal"))
         try await eventually { inbox.values == [expected] }
     }
 

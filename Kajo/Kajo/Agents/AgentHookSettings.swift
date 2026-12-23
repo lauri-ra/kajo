@@ -3,24 +3,28 @@ import KajoAgents
 import Observation
 import SwiftUI
 
-/// Connects Settings to the hook installer and the bundled helper.
+/// Connects Settings to one agent's hooks and the bundled helper.
 ///
-/// Health is always re-read from the settings file, never remembered, because
-/// Claude Code and the user edit that file too.
+/// Health is always re-read from the agent's file, never remembered, because the
+/// agent and the user edit that file too.
 @Observable
-final class ClaudeCodeHooks {
+final class AgentHooks: Identifiable {
     enum TestState: Equatable {
         case idle, waiting, received
         case failed(String)
     }
 
-    private(set) var health: ClaudeCodeHookInstaller.Health = .notInstalled
+    private(set) var health: AgentHookInstaller.Health = .notInstalled
     private(set) var actionError: String?
     private(set) var testState: TestState = .idle
 
-    private let settingsURL = ClaudeCodeHookInstaller.defaultSettingsURL
+    let installer: AgentHookInstaller
+    var id: AgentProvider { installer.provider }
+    private var settingsURL: URL { installer.defaultSettingsURL }
     private let helperURL = Bundle.main.bundleURL.appending(path: "Contents/Helpers/kajo-observe")
     private var pendingTest: AgentSessionID?
+
+    init(_ installer: AgentHookInstaller) { self.installer = installer }
 
     private static let testTimeout: Duration = .seconds(3)
     private static let testVisibility: Duration = .seconds(8)
@@ -41,16 +45,16 @@ final class ClaudeCodeHooks {
     }
 
     func refresh() {
-        health = ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: helperPath)
+        health = installer.health(at: settingsURL, executablePath: helperPath)
     }
 
     /// Repair is the same operation: installing replaces only Kajo's own entries.
     func install() {
-        perform { try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: helperPath) }
+        perform { try installer.install(at: settingsURL, executablePath: helperPath) }
     }
 
     func remove() {
-        perform { try ClaudeCodeHookInstaller.uninstall(at: settingsURL) }
+        perform { try installer.uninstall(at: settingsURL) }
     }
 
     private func perform(_ change: () throws -> Void) {
@@ -58,7 +62,7 @@ final class ClaudeCodeHooks {
             try change()
             actionError = nil
         } catch {
-            actionError = "Could not update Claude Code settings: \(error.localizedDescription)"
+            actionError = "Could not update ~/\(installer.settingsPath): \(error.localizedDescription)"
         }
         refresh()
     }
@@ -66,7 +70,7 @@ final class ClaudeCodeHooks {
     /// Runs the bundled helper the way a hook would, so a pass covers the
     /// helper, socket, listener, and ingest rather than just the interface.
     func sendTest() {
-        let test = ClaudeCodeTestObservation()
+        let test = TestObservation(provider: installer.provider)
         pendingTest = test.sessionID
         testState = .waiting
         do {
@@ -101,64 +105,82 @@ final class ClaudeCodeHooks {
         try input.fileHandleForWriting.close()
         let process = Process()
         process.executableURL = helperURL
-        process.arguments = ["--provider", AgentProvider.claudeCode.rawValue]
+        process.arguments = ["--provider", installer.provider.rawValue]
         process.standardInput = input
         try process.run()
     }
 }
 
-struct ClaudeCodeSettingsView: View {
-    let hooks: ClaudeCodeHooks
+struct AgentHookSettingsView: View {
+    let agents: [AgentHooks]
 
     var body: some View {
         SettingsPage {
-            Text("Hooks tell Kajo when Claude Code needs approval or finishes. Kajo only observes and never answers for you.")
+            Text("Hooks tell Kajo when an agent needs approval or finishes. Kajo only observes and never answers for you.")
                 .foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Label(status.title, systemImage: status.symbol)
-                    .font(.headline)
-                    .foregroundStyle(status.color)
-                Text(status.detail).font(.callout)
-                HStack {
-                    if hooks.health == .notInstalled {
-                        Button("Install hooks") { hooks.install() }.disabled(hooks.helperProblem != nil)
-                    }
-                    if hooks.health == .outdated {
-                        Button("Repair hooks") { hooks.install() }.disabled(hooks.helperProblem != nil)
-                    }
-                    if hooks.health == .installed || hooks.health == .outdated {
-                        Button("Remove hooks") { hooks.remove() }
-                    }
-                }
-                if let problem = hooks.helperProblem ?? hooks.actionError {
-                    Text(problem).font(.callout).foregroundStyle(.red)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-
-            Text("Changes ~/.claude/settings.json, adding one Kajo command to each of: "
-                 + ClaudeCodeHookInstaller.observedEvents.joined(separator: ", ")
-                 + ". Your other settings and hooks are kept, and the previous file is saved as settings.json.kajo-backup.")
+            ForEach(agents) { AgentHookCard(hooks: $0) }
+            Text("The test shows an approval on the island for a few seconds. It checks Kajo's side only, so it works before hooks are installed.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { refresh() }
+        // The files can change while this window sits in the background.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in refresh() }
+    }
 
-            Divider()
+    private func refresh() { agents.forEach { $0.refresh() } }
+}
 
+private struct AgentHookCard: View {
+    let hooks: AgentHooks
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Button("Send test observation") { hooks.sendTest() }
+                Text(name).font(.headline)
+                Spacer()
+                Label(status.title, systemImage: status.symbol).foregroundStyle(status.color)
+            }
+            Text(status.detail).font(.callout)
+            if let next = nextStep { Text(next).font(.callout).foregroundStyle(.orange) }
+            HStack {
+                if hooks.health == .notInstalled {
+                    Button("Install hooks") { hooks.install() }.disabled(hooks.helperProblem != nil)
+                }
+                if hooks.health == .outdated {
+                    Button("Repair hooks") { hooks.install() }.disabled(hooks.helperProblem != nil)
+                }
+                if hooks.health == .installed || hooks.health == .outdated {
+                    Button("Remove hooks") { hooks.remove() }
+                }
+                Button("Test") { hooks.sendTest() }
+                    .accessibilityLabel("Send test observation")
                     .disabled(hooks.helperProblem != nil || hooks.testState == .waiting)
                 testResult.font(.callout)
             }
-            Text("Shows a test approval in the queue for a few seconds. It checks Kajo's side only, so it works before hooks are installed.")
+            if let problem = hooks.helperProblem ?? hooks.actionError {
+                Text(problem).font(.callout).foregroundStyle(.red)
+            }
+            Text("Adds one Kajo command per event to \(path). Your own settings and hooks are kept, and the previous file is saved next to it, ending in .kajo-backup.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .onAppear { hooks.refresh() }
-        // The file can change while this window sits in the background.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            hooks.refresh()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var path: String { "~/" + hooks.installer.settingsPath }
+
+    private var name: String {
+        switch hooks.id {
+        case .claudeCode: "Claude Code"
+        case .codex: "Codex"
         }
+    }
+
+    /// Codex skips new and changed hooks until the user approves them there.
+    private var nextStep: String? {
+        guard hooks.id == .codex, hooks.health == .installed else { return nil }
+        return "Codex ignores new hooks until you trust them: type /hooks in Codex and approve Kajo's."
     }
 
     @ViewBuilder private var testResult: some View {
@@ -173,14 +195,14 @@ struct ClaudeCodeSettingsView: View {
     private var status: (title: String, detail: String, symbol: String, color: Color) {
         switch hooks.health {
         case .installed:
-            ("Hooks installed", "Claude Code reports to this copy of Kajo.", "checkmark.circle.fill", .green)
+            ("Hooks installed", "\(name) reports to this copy of Kajo.", "checkmark.circle.fill", .green)
         case .notInstalled:
-            ("Hooks not installed", "Kajo cannot see Claude Code sessions yet.", "circle.dashed", .secondary)
+            ("Not installed", "Kajo cannot see \(name) sessions yet.", "circle.dashed", .secondary)
         case .outdated:
-            ("Hooks need repair", "Some hooks are missing or changed, or point to another copy of Kajo.",
+            ("Needs repair", "Some hooks are missing or changed, or point to another copy of Kajo.",
              "exclamationmark.triangle.fill", .orange)
         case .invalidConfiguration:
-            ("Settings file unreadable", "Kajo will not touch ~/.claude/settings.json until it is valid. Fix the file, then return here.",
+            ("File unreadable", "Kajo will not touch \(path) until it is valid. Fix the file, then return here.",
              "xmark.octagon.fill", .red)
         }
     }

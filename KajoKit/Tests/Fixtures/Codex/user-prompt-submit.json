@@ -1,0 +1,10 @@
+{
+  "session_id": "01a2a453-8d75-7b30-b96a-6836f82c4b77",
+  "turn_id": "01a2a453-9634-7072-8eb2-292d5d1c1af9",
+  "transcript_path": "/Users/dev/.codex/sessions/rollout.jsonl",
+  "cwd": "/Users/dev/project",
+  "hook_event_name": "UserPromptSubmit",
+  "model": "gpt-5",
+  "permission_mode": "default",
+  "prompt": "make the file"
+}

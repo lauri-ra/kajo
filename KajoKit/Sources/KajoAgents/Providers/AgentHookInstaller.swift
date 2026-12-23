@@ -1,20 +1,32 @@
 import Foundation
 
-/// Installs, inspects, repairs, and removes Kajo's observation hooks in a Claude
-/// Code `settings.json` file without disturbing unrelated settings or user hooks.
-public enum ClaudeCodeHookInstaller {
+/// Installs, inspects, repairs, and removes Kajo's observation hooks in an
+/// agent's configuration file without disturbing unrelated settings or user hooks.
+///
+/// Claude Code and Codex share the format. New hooks go last, because Codex
+/// remembers which hooks the user trusts by their position.
+public struct AgentHookInstaller: Sendable {
+    public let provider: AgentProvider
 
-    /// Lifecycle hooks consumed by `ClaudeCodeIngest`.
-    public static let observedEvents: [String] = [
-        "SessionStart",
-        "UserPromptSubmit",
-        "PreToolUse",
-        "PostToolUse",
-        "PermissionRequest",
-        "Notification",
-        "Stop",
-        "SessionEnd",
-    ]
+    /// The hooks the provider's ingest consumes.
+    public let observedEvents: [String]
+
+    /// Relative to the home directory.
+    public let settingsPath: String
+
+    public static let claudeCode = AgentHookInstaller(
+        provider: .claudeCode,
+        observedEvents: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+                         "PermissionRequest", "Notification", "Stop", "SessionEnd"],
+        settingsPath: ".claude/settings.json"
+    )
+
+    public static let codex = AgentHookInstaller(
+        provider: .codex,
+        observedEvents: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+                         "PermissionRequest", "Stop", "Interrupt", "SessionEnd"],
+        settingsPath: ".codex/hooks.json"
+    )
 
     public enum Health: Equatable, Sendable {
         case notInstalled
@@ -28,16 +40,15 @@ public enum ClaudeCodeHookInstaller {
         case invalidConfiguration
     }
 
-    public static var defaultSettingsURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: ".claude/settings.json")
+    public var defaultSettingsURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appending(path: settingsPath)
     }
 
     public static func backupURL(for settingsURL: URL) -> URL {
         URL(filePath: settingsURL.path(percentEncoded: false) + ".kajo-backup")
     }
 
-    public static func command(forExecutablePath executablePath: String) throws -> String {
+    public func command(forExecutablePath executablePath: String) throws -> String {
         guard executablePath.hasPrefix("/"),
               !executablePath.contains("\0"),
               !executablePath.contains("\n"),
@@ -45,11 +56,11 @@ public enum ClaudeCodeHookInstaller {
         else {
             throw Error.invalidExecutablePath
         }
-        return "\(shellQuoted(executablePath)) --provider \(AgentProvider.claudeCode.rawValue)"
+        return "\(shellQuoted(executablePath)) --provider \(provider.rawValue)"
     }
 
-    public static func health(
-        at settingsURL: URL = defaultSettingsURL,
+    public func health(
+        at settingsURL: URL,
         executablePath: String
     ) -> Health {
         let data: Data
@@ -81,7 +92,7 @@ public enum ClaudeCodeHookInstaller {
             for group in groups {
                 let isWildcard = (group["matcher"] as? String) == ""
                 let handlers = (group["hooks"] as? [[String: Any]]) ?? []
-                for handler in handlers where isKajoClaudeCodeHandler(handler) {
+                for handler in handlers where isKajoHandler(handler) {
                     totalKajoHandlers += 1
                     eventKajoCount += 1
                     if let expectedCommand,
@@ -106,8 +117,8 @@ public enum ClaudeCodeHookInstaller {
         return .outdated
     }
 
-    public static func install(
-        at settingsURL: URL = defaultSettingsURL,
+    public func install(
+        at settingsURL: URL,
         executablePath: String
     ) throws {
         let expectedCommand = try command(forExecutablePath: executablePath)
@@ -117,29 +128,29 @@ public enum ClaudeCodeHookInstaller {
         guard mergeHooks(into: &root, expectedCommand: expectedCommand) else { return }
 
         if let existingData {
-            try existingData.write(to: backupURL(for: settingsURL), options: .atomic)
+            try existingData.write(to: Self.backupURL(for: settingsURL), options: .atomic)
         }
         try writeRootObject(root, to: settingsURL, existingFileExists: existingData != nil)
     }
 
-    public static func uninstall(
-        at settingsURL: URL = defaultSettingsURL
+    public func uninstall(
+        at settingsURL: URL
     ) throws {
         guard let existingData = try readExistingDataIfPresent(at: settingsURL) else { return }
         var root = try parseRootObject(existingData)
 
         guard removeHooks(from: &root) else { return }
 
-        try existingData.write(to: backupURL(for: settingsURL), options: .atomic)
+        try existingData.write(to: Self.backupURL(for: settingsURL), options: .atomic)
         try writeRootObject(root, to: settingsURL, existingFileExists: true)
     }
 }
 
 // MARK: - Merging and removal
 
-private extension ClaudeCodeHookInstaller {
+private extension AgentHookInstaller {
 
-    static func mergeHooks(into root: inout [String: Any], expectedCommand: String) -> Bool {
+    func mergeHooks(into root: inout [String: Any], expectedCommand: String) -> Bool {
         var hooks = (root["hooks"] as? [String: Any]) ?? [:]
         var changed = root["hooks"] == nil
         let observedSet = Set(observedEvents)
@@ -173,7 +184,7 @@ private extension ClaudeCodeHookInstaller {
                 var groupHadKajo = false
 
                 for handler in handlers {
-                    if isKajoClaudeCodeHandler(handler) {
+                    if isKajoHandler(handler) {
                         groupHadKajo = true
                         if isWildcard && !placedKajoHandler {
                             placedKajoHandler = true
@@ -212,7 +223,7 @@ private extension ClaudeCodeHookInstaller {
         return changed
     }
 
-    static func removeHooks(from root: inout [String: Any]) -> Bool {
+    func removeHooks(from root: inout [String: Any]) -> Bool {
         guard var hooks = root["hooks"] as? [String: Any] else { return false }
         var changed = false
 
@@ -238,7 +249,7 @@ private extension ClaudeCodeHookInstaller {
         return changed
     }
 
-    static func stripKajoHandlers(from groups: inout [[String: Any]]) -> Bool {
+    func stripKajoHandlers(from groups: inout [[String: Any]]) -> Bool {
         var changed = false
         var keptGroups: [[String: Any]] = []
 
@@ -248,7 +259,7 @@ private extension ClaudeCodeHookInstaller {
             var groupHadKajo = false
 
             for handler in handlers {
-                if isKajoClaudeCodeHandler(handler) {
+                if isKajoHandler(handler) {
                     groupHadKajo = true
                     changed = true
                 } else {
@@ -269,16 +280,16 @@ private extension ClaudeCodeHookInstaller {
 
 // MARK: - Command identification and JSON validation
 
-private extension ClaudeCodeHookInstaller {
+private extension AgentHookInstaller {
 
-    static func isKajoClaudeCodeHandler(_ handler: [String: Any]) -> Bool {
+    func isKajoHandler(_ handler: [String: Any]) -> Bool {
         guard (handler["type"] as? String) == "command",
               let command = handler["command"] as? String
         else { return false }
-        return isKajoClaudeCodeCommand(command)
+        return isKajoCommand(command)
     }
 
-    static func isExactDesiredHandler(_ handler: [String: Any], expectedCommand: String) -> Bool {
+    func isExactDesiredHandler(_ handler: [String: Any], expectedCommand: String) -> Bool {
         handler.count == 2
             && (handler["type"] as? String) == "command"
             && (handler["command"] as? String) == expectedCommand
@@ -287,21 +298,21 @@ private extension ClaudeCodeHookInstaller {
     /// Identifies Kajo's hook command without custom JSON keys, which Claude
     /// Code's settings validator rejects. Compound shell pipelines are left alone
     /// so a user script wrapping `kajo-observe` is never overwritten.
-    static func isKajoClaudeCodeCommand(_ command: String) -> Bool {
+    func isKajoCommand(_ command: String) -> Bool {
         let words = shellWords(command)
         guard let executable = words.first,
               URL(filePath: executable).lastPathComponent == "kajo-observe"
         else { return false }
 
         for index in words.indices.dropFirst().dropLast() {
-            if words[index] == "--provider", words[index + 1] == AgentProvider.claudeCode.rawValue {
+            if words[index] == "--provider", words[index + 1] == provider.rawValue {
                 return true
             }
         }
         return false
     }
 
-    static func shellQuoted(_ path: String) -> String {
+    func shellQuoted(_ path: String) -> String {
         let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/._-+@")
         if path.unicodeScalars.allSatisfy({ safe.contains($0) }) {
             return path
@@ -309,7 +320,7 @@ private extension ClaudeCodeHookInstaller {
         return "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    static func shellWords(_ command: String) -> [String] {
+    func shellWords(_ command: String) -> [String] {
         var words: [String] = []
         var current = ""
         var inToken = false
@@ -351,7 +362,7 @@ private extension ClaudeCodeHookInstaller {
         return words
     }
 
-    static func parseRootObject(_ data: Data) throws -> [String: Any] {
+    func parseRootObject(_ data: Data) throws -> [String: Any] {
         guard !data.isEmpty,
               let json = try? JSONSerialization.jsonObject(with: data),
               let root = json as? [String: Any]
@@ -381,7 +392,7 @@ private extension ClaudeCodeHookInstaller {
         return root
     }
 
-    static func readExistingDataIfPresent(at settingsURL: URL) throws -> Data? {
+    func readExistingDataIfPresent(at settingsURL: URL) throws -> Data? {
         do {
             return try Data(contentsOf: settingsURL)
         } catch where isNoSuchFile(error) {
@@ -389,7 +400,7 @@ private extension ClaudeCodeHookInstaller {
         }
     }
 
-    static func writeRootObject(_ root: [String: Any], to settingsURL: URL, existingFileExists: Bool) throws {
+    func writeRootObject(_ root: [String: Any], to settingsURL: URL, existingFileExists: Bool) throws {
         let path = settingsURL.path(percentEncoded: false)
         let permissions: NSNumber? = existingFileExists
             ? (try? FileManager.default.attributesOfItem(atPath: path))?[.posixPermissions] as? NSNumber
@@ -418,7 +429,7 @@ private extension ClaudeCodeHookInstaller {
         }
     }
 
-    static func isNoSuchFile(_ error: any Swift.Error) -> Bool {
+    func isNoSuchFile(_ error: any Swift.Error) -> Bool {
         if let cocoa = error as? CocoaError, cocoa.code == .fileReadNoSuchFile {
             return true
         }

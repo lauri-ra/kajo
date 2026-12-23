@@ -29,7 +29,9 @@ successful write does not guarantee ingestion; delivery is best-effort.
 
 Providers are `claudeCode` and `codex`; payload must be an object. An optional
 `locator` says where the session runs. The client fills it from its environment
-when wrapping a raw payload, and a malformed one is ignored. Unknown
+when wrapping a raw payload, and a malformed one is ignored. It also names the
+agent's process, the first one above the hook that is not a shell, so that Kajo
+notices when an agent ends without saying so. Unknown
 envelope fields and provider payload fields are accepted. Malformed JSON,
 unsupported versions/providers, empty frames, and oversized frames close only
 that connection. Extra bytes after the first frame are discarded.

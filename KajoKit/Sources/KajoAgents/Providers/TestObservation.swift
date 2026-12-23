@@ -4,11 +4,11 @@ import Foundation
 ///
 /// An approval is used because ending its session clears it. A completion would
 /// stay in the review queue with no way to dismiss it.
-public struct ClaudeCodeTestObservation: Sendable {
+public struct TestObservation: Sendable {
     public let sessionID: AgentSessionID
 
-    public init(id: UUID = UUID()) {
-        sessionID = AgentSessionID(provider: .claudeCode, providerSessionID: "kajo-test-\(id.uuidString)")
+    public init(provider: AgentProvider, id: UUID = UUID()) {
+        sessionID = AgentSessionID(provider: provider, providerSessionID: "kajo-test-\(id.uuidString)")
     }
 
     public func requestPayload() throws -> Data {

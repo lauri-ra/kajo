@@ -43,3 +43,19 @@ struct SessionLocatorTests {
         #expect(try ObservationEnvelope.decode(data).locator == nil)
     }
 }
+
+@Suite struct VanishedSessionTests {
+    @Test func aVanishedSessionStopsWorkingAndDropsItsRequests() throws {
+        var ingest = AgentIngest()
+        let payload = try JSONDecoder().decode(JSONValue.self, from: Fixture.data("user-prompt-submit.json"))
+        let events = ingest.events(from: ObservationEnvelope(provider: .claudeCode, payload: payload), receivedAt: .now)
+        let id = try #require(events.first?.sessionID)
+        let request = AgentEvent(sessionID: id, kind: .attentionRequested, occurredAt: .now, toolCallID: "t",
+                                 attention: AttentionPayload(kind: .approval, title: "Approval needed"))
+        var state = EventReducer.reduce(events + [request], now: .now)
+        #expect(!PriorityResolver.buckets(items: state.items, sessions: state.sessions, now: .now).isEmpty)
+        state = EventReducer.apply(ingest.sessionVanished(id, at: .now), to: state, now: .now)
+        #expect(state.session(id)?.phase == .ended)
+        #expect(PriorityResolver.buckets(items: state.items, sessions: state.sessions, now: .now).isEmpty)
+    }
+}

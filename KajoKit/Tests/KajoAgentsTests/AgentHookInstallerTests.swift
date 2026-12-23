@@ -2,8 +2,8 @@ import Foundation
 import KajoAgents
 import Testing
 
-@Suite("Claude Code hook installer")
-struct ClaudeCodeHookInstallerTests {
+@Suite("Agent hook installer")
+struct AgentHookInstallerTests {
 
     private let binaryV1 = "/Applications/Kajo.app/Contents/Helpers/kajo-observe"
     private let binaryWithSpaces = "/Users/dev/Library/Application Support/com.lauri-ra.Kajo/O'Reilly/kajo-observe"
@@ -11,23 +11,23 @@ struct ClaudeCodeHookInstallerTests {
     @Test func installsIntoMissingFileAndCreatesParentDirectoryWithoutBackup() throws {
         let workspace = try TempDirectory()
         let settingsURL = workspace.url.appending(path: ".claude/settings.json")
-        let backupURL = ClaudeCodeHookInstaller.backupURL(for: settingsURL)
+        let backupURL = AgentHookInstaller.backupURL(for: settingsURL)
 
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryWithSpaces) == .notInstalled)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryWithSpaces) == .notInstalled)
 
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryWithSpaces)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryWithSpaces)
 
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryWithSpaces) == .installed)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryWithSpaces) == .installed)
         #expect(!FileManager.default.fileExists(atPath: backupURL.path(percentEncoded: false)))
 
         let root = try readJSON(at: settingsURL)
         let hooks = try #require(root["hooks"] as? [String: Any])
-        #expect(Set(hooks.keys) == Set(ClaudeCodeHookInstaller.observedEvents))
+        #expect(Set(hooks.keys) == Set(AgentHookInstaller.claudeCode.observedEvents))
 
-        let expectedCommand = try ClaudeCodeHookInstaller.command(forExecutablePath: binaryWithSpaces)
+        let expectedCommand = try AgentHookInstaller.claudeCode.command(forExecutablePath: binaryWithSpaces)
         #expect(expectedCommand == "'/Users/dev/Library/Application Support/com.lauri-ra.Kajo/O'\\''Reilly/kajo-observe' --provider claudeCode")
 
-        for event in ClaudeCodeHookInstaller.observedEvents {
+        for event in AgentHookInstaller.claudeCode.observedEvents {
             let groups = try #require(hooks[event] as? [[String: Any]])
             #expect(groups.count == 1)
             #expect(groups.first?["matcher"] as? String == "")
@@ -36,6 +36,25 @@ struct ClaudeCodeHookInstallerTests {
             #expect(handlers.first?["type"] as? String == "command")
             #expect(handlers.first?["command"] as? String == expectedCommand)
         }
+    }
+
+    @Test func codexHooksGoAfterTheUsersOwn() throws {
+        let workspace = try TempDirectory()
+        let url = workspace.url.appending(path: "hooks.json")
+        let own = #"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"check","timeout":5}]}]}}"#
+        try Data(own.utf8).write(to: url)
+        try AgentHookInstaller.codex.install(at: url, executablePath: binaryV1)
+        #expect(AgentHookInstaller.codex.health(at: url, executablePath: binaryV1) == .installed)
+        let hooks = try #require(try readJSON(at: url)["hooks"] as? [String: Any])
+        #expect(Set(hooks.keys) == Set(AgentHookInstaller.codex.observedEvents))
+        let commands = try #require(hooks["PreToolUse"] as? [[String: Any]]).compactMap {
+            ($0["hooks"] as? [[String: Any]])?.first?["command"] as? String
+        }
+        #expect(commands == ["check", binaryV1 + " --provider codex"])
+
+        try AgentHookInstaller.codex.uninstall(at: url)
+        let left = try #require(try readJSON(at: url)["hooks"] as? [String: Any])
+        #expect(Set(left.keys) == ["PreToolUse"])
     }
 
     @Test func preservesExistingSettingsAndUserHooksAcrossInstallAndUninstall() throws {
@@ -93,10 +112,10 @@ struct ClaudeCodeHookInstallerTests {
         """
         try Data(initial.utf8).write(to: settingsURL)
 
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .notInstalled)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .notInstalled)
 
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryV1)
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .installed)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryV1)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .installed)
 
         let installedText = try String(contentsOf: settingsURL, encoding: .utf8)
         #expect(installedText.contains("\"/Users/dev/Personal/kajo\""))
@@ -117,8 +136,8 @@ struct ClaudeCodeHookInstallerTests {
         #expect(stopGroups.count == 2)
         #expect((stopGroups[0]["hooks"] as? [[String: Any]])?.count == 2)
 
-        try ClaudeCodeHookInstaller.uninstall(at: settingsURL)
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .notInstalled)
+        try AgentHookInstaller.claudeCode.uninstall(at: settingsURL)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .notInstalled)
 
         let uninstalled = try readJSON(at: settingsURL)
         let original = try #require(JSONSerialization.jsonObject(with: Data(initial.utf8)) as? NSDictionary)
@@ -128,31 +147,31 @@ struct ClaudeCodeHookInstallerTests {
     @Test func idempotentInstallAndCommandPathRepairPreserveBackups() throws {
         let workspace = try TempDirectory()
         let settingsURL = workspace.url.appending(path: "settings.json")
-        let backupURL = ClaudeCodeHookInstaller.backupURL(for: settingsURL)
+        let backupURL = AgentHookInstaller.backupURL(for: settingsURL)
 
         let originalBytes = Data("{\n  \"model\": \"sonnet\"\n}\n".utf8)
         try originalBytes.write(to: settingsURL)
 
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryV1)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryV1)
         let firstInstalledBytes = try Data(contentsOf: settingsURL)
         #expect(try Data(contentsOf: backupURL) == originalBytes)
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .installed)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .installed)
 
         // Second install with the same path is a no-op and does not overwrite the original backup.
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryV1)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryV1)
         #expect(try Data(contentsOf: settingsURL) == firstInstalledBytes)
         #expect(try Data(contentsOf: backupURL) == originalBytes)
 
         // Moving the binary marks health as outdated and repairs entries in place.
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryWithSpaces) == .outdated)
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryWithSpaces)
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryWithSpaces) == .installed)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryWithSpaces) == .outdated)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryWithSpaces)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryWithSpaces) == .installed)
         #expect(try Data(contentsOf: backupURL) == firstInstalledBytes)
 
         let repaired = try readJSON(at: settingsURL)
         let hooks = try #require(repaired["hooks"] as? [String: Any])
-        let expectedCommand = try ClaudeCodeHookInstaller.command(forExecutablePath: binaryWithSpaces)
-        for event in ClaudeCodeHookInstaller.observedEvents {
+        let expectedCommand = try AgentHookInstaller.claudeCode.command(forExecutablePath: binaryWithSpaces)
+        for event in AgentHookInstaller.claudeCode.observedEvents {
             let groups = try #require(hooks[event] as? [[String: Any]])
             #expect(groups.count == 1)
             let handlers = try #require(groups.first?["hooks"] as? [[String: Any]])
@@ -164,9 +183,9 @@ struct ClaudeCodeHookInstallerTests {
     @Test func detectsAndRepairsPartialMisplacedDuplicateAndStrayHooks() throws {
         let workspace = try TempDirectory()
         let settingsURL = workspace.url.appending(path: "settings.json")
-        let command = try ClaudeCodeHookInstaller.command(forExecutablePath: binaryV1)
+        let command = try AgentHookInstaller.claudeCode.command(forExecutablePath: binaryV1)
 
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryV1)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryV1)
 
         // 1. Missing one observed event -> outdated -> repaired.
         var root = try readJSON(at: settingsURL)
@@ -174,9 +193,9 @@ struct ClaudeCodeHookInstallerTests {
         hooks.removeValue(forKey: "Notification")
         root["hooks"] = hooks
         try writeRawJSON(root, to: settingsURL)
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .outdated)
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryV1)
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .installed)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .outdated)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryV1)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .installed)
 
         // 2. Misplaced matcher + duplicate Kajo entry + stray unobserved event -> outdated -> repaired.
         root = try readJSON(at: settingsURL)
@@ -200,10 +219,10 @@ struct ClaudeCodeHookInstallerTests {
         root["hooks"] = hooks
         try writeRawJSON(root, to: settingsURL)
 
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .outdated)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .outdated)
 
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryV1)
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .installed)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryV1)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .installed)
 
         let repairedHooks = try #require(try readJSON(at: settingsURL)["hooks"] as? [String: Any])
         #expect(repairedHooks["SubagentStop"] == nil)
@@ -235,16 +254,16 @@ struct ClaudeCodeHookInstallerTests {
     func rejectsMalformedConfigurationWithoutModifyingOrBackingUp(raw: String) throws {
         let workspace = try TempDirectory()
         let settingsURL = workspace.url.appending(path: "settings.json")
-        let backupURL = ClaudeCodeHookInstaller.backupURL(for: settingsURL)
+        let backupURL = AgentHookInstaller.backupURL(for: settingsURL)
         let original = Data(raw.utf8)
         try original.write(to: settingsURL)
 
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .invalidConfiguration)
-        #expect(throws: ClaudeCodeHookInstaller.Error.invalidConfiguration) {
-            try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryV1)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .invalidConfiguration)
+        #expect(throws: AgentHookInstaller.Error.invalidConfiguration) {
+            try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryV1)
         }
-        #expect(throws: ClaudeCodeHookInstaller.Error.invalidConfiguration) {
-            try ClaudeCodeHookInstaller.uninstall(at: settingsURL)
+        #expect(throws: AgentHookInstaller.Error.invalidConfiguration) {
+            try AgentHookInstaller.claudeCode.uninstall(at: settingsURL)
         }
 
         #expect(try Data(contentsOf: settingsURL) == original)
@@ -256,11 +275,11 @@ struct ClaudeCodeHookInstallerTests {
         let workspace = try TempDirectory()
         let settingsURL = workspace.url.appending(path: "settings.json")
 
-        #expect(throws: ClaudeCodeHookInstaller.Error.invalidExecutablePath) {
-            _ = try ClaudeCodeHookInstaller.command(forExecutablePath: path)
+        #expect(throws: AgentHookInstaller.Error.invalidExecutablePath) {
+            _ = try AgentHookInstaller.claudeCode.command(forExecutablePath: path)
         }
-        #expect(throws: ClaudeCodeHookInstaller.Error.invalidExecutablePath) {
-            try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: path)
+        #expect(throws: AgentHookInstaller.Error.invalidExecutablePath) {
+            try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: path)
         }
         #expect(!FileManager.default.fileExists(atPath: settingsURL.path(percentEncoded: false)))
     }
@@ -268,23 +287,23 @@ struct ClaudeCodeHookInstallerTests {
     @Test func cleanUninstallBacksUpPrunesEmptyHooksAndPreservesPermissions() throws {
         let workspace = try TempDirectory()
         let settingsURL = workspace.url.appending(path: "settings.json")
-        let backupURL = ClaudeCodeHookInstaller.backupURL(for: settingsURL)
+        let backupURL = AgentHookInstaller.backupURL(for: settingsURL)
 
         // Uninstalling a missing file does nothing.
-        try ClaudeCodeHookInstaller.uninstall(at: settingsURL)
+        try AgentHookInstaller.claudeCode.uninstall(at: settingsURL)
         #expect(!FileManager.default.fileExists(atPath: settingsURL.path(percentEncoded: false)))
         #expect(!FileManager.default.fileExists(atPath: backupURL.path(percentEncoded: false)))
 
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryV1)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryV1)
         try FileManager.default.setAttributes(
             [.posixPermissions: 0o600],
             ofItemAtPath: settingsURL.path(percentEncoded: false)
         )
         let installedBytes = try Data(contentsOf: settingsURL)
 
-        try ClaudeCodeHookInstaller.uninstall(at: settingsURL)
+        try AgentHookInstaller.claudeCode.uninstall(at: settingsURL)
 
-        #expect(ClaudeCodeHookInstaller.health(at: settingsURL, executablePath: binaryV1) == .notInstalled)
+        #expect(AgentHookInstaller.claudeCode.health(at: settingsURL, executablePath: binaryV1) == .notInstalled)
         #expect(try Data(contentsOf: backupURL) == installedBytes)
         #expect(try String(contentsOf: settingsURL, encoding: .utf8) == "{}\n")
 
@@ -299,11 +318,11 @@ struct ClaudeCodeHookInstallerTests {
         try Data("{}".utf8).write(to: targetURL)
         try FileManager.default.createSymbolicLink(at: settingsURL, withDestinationURL: targetURL)
 
-        try ClaudeCodeHookInstaller.install(at: settingsURL, executablePath: binaryV1)
+        try AgentHookInstaller.claudeCode.install(at: settingsURL, executablePath: binaryV1)
 
         let attributes = try FileManager.default.attributesOfItem(atPath: settingsURL.path(percentEncoded: false))
         #expect(attributes[.type] as? FileAttributeType == .typeSymbolicLink)
-        #expect(ClaudeCodeHookInstaller.health(at: targetURL, executablePath: binaryV1) == .installed)
+        #expect(AgentHookInstaller.claudeCode.health(at: targetURL, executablePath: binaryV1) == .installed)
     }
 
     private func readJSON(at url: URL) throws -> [String: Any] {

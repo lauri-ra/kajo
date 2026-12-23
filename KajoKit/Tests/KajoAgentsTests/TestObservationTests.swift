@@ -2,16 +2,16 @@ import Foundation
 import KajoAgents
 import Testing
 
-@Suite("Claude Code test observation")
-struct ClaudeCodeTestObservationTests {
-    @Test func raisesOneApprovalThenClearsIt() throws {
-        let test = ClaudeCodeTestObservation()
+@Suite("Test observation")
+struct TestObservationTests {
+    @Test(arguments: AgentProvider.allCases) func raisesOneApprovalThenClearsIt(provider: AgentProvider) throws {
+        let test = TestObservation(provider: provider)
         let now = Date(timeIntervalSince1970: 1_000)
-        var ingest = ClaudeCodeIngest()
+        var ingest = AgentIngest()
 
         func events(_ data: Data, at date: Date) throws -> [AgentEvent] {
             let payload = try JSONDecoder().decode(JSONValue.self, from: data)
-            return ingest.events(from: ObservationEnvelope(provider: .claudeCode, payload: payload), receivedAt: date)
+            return ingest.events(from: ObservationEnvelope(provider: provider, payload: payload), receivedAt: date)
         }
 
         let requested = EventReducer.reduce(try events(test.requestPayload(), at: now), now: now)
