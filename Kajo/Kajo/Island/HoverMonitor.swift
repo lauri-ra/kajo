@@ -10,6 +10,8 @@ final class HoverMonitor {
     private var localMonitor: Any?
     private var sampler: Timer?
     private var samplingInterval: TimeInterval?
+    private var sampling = PointerSampling()
+    private var areScreensAsleep = false
     private var regions: [CGRect] = []
     private var body: CGRect?
     private var sensor: CGRect = .zero
@@ -53,6 +55,9 @@ final class HoverMonitor {
             MainActor.assumeIsolated { self?.receive(event) }
             return event
         }
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(screensDidSleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(screensDidWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
         sample()
     }
 
@@ -71,8 +76,9 @@ final class HoverMonitor {
         self.body = body
         self.sensor = sensor
         self.lip = lip
-        // The common-mode timer samples the new geometry without re-entering
-        // the controller while it is still laying out the island.
+        // Taken up by the next sample, since the controller is still laying out the
+        // island. A pointer already resting where the island appears needs one.
+        if self.isPointerInside, sampler == nil { DispatchQueue.main.async { [weak self] in self?.sample() } }
     }
 
     var isPointerInside: Bool {
@@ -97,6 +103,7 @@ final class HoverMonitor {
         waitingForEntry = false
         suppressedUntilLeave = isPointerInside
         wasOverBody = false
+        updateSamplingInterval()
     }
 
     private func receive(_ event: NSEvent) {
@@ -111,6 +118,7 @@ final class HoverMonitor {
     private func sample() {
         defer { updateSamplingInterval(); onSample() }
         let point = NSEvent.mouseLocation
+        sampling.pointerSeen(at: point, now: .now)
         if NSEvent.pressedMouseButtons & 1 == 0 { isPressing = false }
         let inside = isPressing || regions.contains { HoverRegion.contains(point, in: $0) }
         let overBody = isPointerOverBody
@@ -139,12 +147,17 @@ final class HoverMonitor {
     }
 
     private func updateSamplingInterval() {
-        // Idle polling is the fallback when mouse-moved callbacks never reach
-        // Kajo over system UI. Once a dwell starts, sample at the usual cadence.
-        let interval: TimeInterval = gate.wantsSampling || edgeGate.wantsSampling ? 0.03 : 0.1
+        let point = NSEvent.mouseLocation
+        lazy var screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) }
+        let interval = areScreensAsleep ? nil : sampling.interval(
+            isDeciding: gate.wantsSampling || edgeGate.wantsSampling,
+            isBusy: isPressing || waitingForEntry || suppressedUntilLeave || wasOverBody || stage != .hidden,
+            screen: screen?.frame, visible: screen?.visibleFrame, now: .now)
         guard samplingInterval != interval else { return }
         sampler?.invalidate()
+        sampler = nil
         samplingInterval = interval
+        guard let interval else { return }
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] timer in
             let isAlive = MainActor.assumeIsolated {
                 guard let self else { return false }
@@ -158,5 +171,15 @@ final class HoverMonitor {
         // Keep sampling while AppKit is tracking menus as well as in its
         // default run-loop mode. No tracking window or mouse capture is needed.
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    @objc private func screensDidSleep() {
+        areScreensAsleep = true
+        updateSamplingInterval()
+    }
+
+    @objc private func screensDidWake() {
+        areScreensAsleep = false
+        updateSamplingInterval()
     }
 }
