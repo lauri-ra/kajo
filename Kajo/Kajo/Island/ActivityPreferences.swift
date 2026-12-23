@@ -16,7 +16,9 @@ final class ActivityPreferences {
         self.activities = activities
         self.defaults = defaults
         let saved = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(ActivitySettings.self, from: $0) }
-        settings = (saved ?? ActivitySettings()).including(activities.map(\.id))
+        settings = (saved ?? ActivitySettings()).including(
+            activities.map(\.id), startingOff: Set(activities.filter { !$0.isOnByDefault }.map(\.id))
+        )
     }
 
     /// The registered activities in the user's order.
@@ -55,7 +57,10 @@ struct ActivitySettingsView: View {
                 if let activity = ordered.first(where: { $0.id == id }) {
                     Toggle(isOn: Binding(get: {
                         preferences.settings.isEnabled(id)
-                    }, set: { preferences.setEnabled($0, for: id) })) {
+                    }, set: {
+                        preferences.setEnabled($0, for: id)
+                        if $0, activity.missingPermission != nil { activity.askForPermission() }
+                    })) {
                         HStack(spacing: 6) {
                             // Symbols differ in width, which would misalign the titles.
                             Image(systemName: activity.symbolName).frame(width: 22)
@@ -63,6 +68,10 @@ struct ActivitySettingsView: View {
                         }
                     }
                     Spacer()
+                    if preferences.settings.isEnabled(id), let permission = activity.missingPermission {
+                        Button("Needs \(permission)…") { activity.askForPermission() }
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
             Text("Drag to reorder, or use the arrows.")

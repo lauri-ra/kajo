@@ -657,3 +657,51 @@ struct IslandTimingTests {
         #expect(late.shown == .music)
     }
 }
+
+@Suite("Island feedback for the user's own actions")
+struct IslandFeedbackTests {
+    private let key = IslandAlert(id: "key", urgency: .immediate, hold: 1.5, repeatExtendsHold: true, layout: wings)
+
+    @Test func interruptsAnApprovalWhichThenGetsAFullTurn() {
+        var rig = Rig()
+        rig.arrive(approval(), at: 0)
+        rig.advance(motion.entrance + 4)
+        rig.arrive(key, .volume, at: motion.entrance + 4)
+        #expect(rig.shown == .volume)
+        #expect(isClose(rig.island.holdDeadline, motion.entrance + 5.5))
+        rig.advance(motion.entrance + 5.6)
+        #expect(rig.alertID == "approval")
+        #expect(isClose(rig.island.holdDeadline, motion.entrance + 10.5))
+    }
+
+    @Test func holdingTheKeyKeepsItOnScreen() {
+        var rig = Rig()
+        rig.arrive(approval(), at: 0)
+        for step in 0..<40 { rig.arrive(key, .volume, at: 1 + Double(step) * 0.2) }
+        #expect(rig.shown == .volume)
+        rig.advance(8.8 + 1.6)
+        #expect(rig.alertID == "approval")
+    }
+
+    @Test func doesNotWaitForThePauseBetweenAlerts() {
+        var rig = Rig()
+        rig.arrive(approval("one"), at: 0)
+        rig.arrive(approval("two", rank: 6), at: 4)
+        rig.arrive(approval("three", rank: 7), at: 8)
+        while rig.island.quietUntil == nil, let next = rig.island.nextDeadline(after: rig.island.phaseStartedAt ?? origin) {
+            rig.island.advance(to: next)
+        }
+        let quietEnd = rig.island.quietUntil
+        #expect(quietEnd != nil)
+        rig.island.arrive(key, from: .volume, now: (quietEnd ?? origin).addingTimeInterval(-1))
+        #expect(rig.shown == .volume)
+    }
+
+    @Test func isNotOfferedBehindAnOpenView() {
+        var rig = Rig()
+        #expect(rig.island.canShowAlerts)
+        rig.island.setExpanded(queue, for: .agents, now: origin)
+        rig.island.expand(.agents, now: origin)
+        #expect(!rig.island.canShowAlerts)
+    }
+}

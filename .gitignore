@@ -10,6 +10,9 @@ xcuserdata/
 *.xcscmblueprint
 *.xccheckout
 
+# Local signing
+Signing.local.xcconfig
+
 # macOS
 .DS_Store
 

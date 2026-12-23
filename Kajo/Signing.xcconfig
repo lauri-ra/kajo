@@ -1,0 +1,11 @@
+// Without a certificate, macOS sees every build as a new app and forgets the
+// permissions given to the last one. To keep them, create Signing.local.xcconfig
+// next to this file with these lines. The team is the "Organizational Unit" in the
+// certificate, as Keychain Access shows it.
+//
+//   CODE_SIGN_STYLE = Manual
+//   CODE_SIGN_IDENTITY = Apple Development
+//   DEVELOPMENT_TEAM = ABCDE12345
+
+CODE_SIGN_STYLE = Automatic
+#include? "Signing.local.xcconfig"

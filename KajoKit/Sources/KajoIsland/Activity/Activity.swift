@@ -25,9 +25,11 @@ public enum CompactLayout: Equatable, Sendable {
 /// A short appearance. An activity offers at most one at a time and decides for
 /// itself which of its items deserves it.
 public struct IslandAlert: Equatable, Sendable, Identifiable {
-    /// Compared between activities.
+    /// Compared between activities. Immediate is for answering something the user
+    /// just did, such as pressing a volume key. It interrupts anything, and an
+    /// urgent alert it interrupted returns afterwards.
     public enum Urgency: Int, Comparable, Sendable {
-        case passive, urgent
+        case passive, urgent, immediate
 
         public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
     }
@@ -111,10 +113,13 @@ public struct ActivitySettings: Equatable, Codable, Sendable {
 
     public func isEnabled(_ id: ActivityID) -> Bool { !disabled.contains(id) }
 
-    /// Adds activities the user has not seen before at the end, switched on.
-    public func including(_ ids: [ActivityID]) -> Self {
+    /// Adds activities the user has not seen before at the end, switched on
+    /// unless listed as starting off.
+    public func including(_ ids: [ActivityID], startingOff: Set<ActivityID> = []) -> Self {
         var result = self
-        result.order += ids.filter { !order.contains($0) }
+        let new = ids.filter { !order.contains($0) }
+        result.order += new
+        result.disabled.formUnion(startingOff.intersection(new))
         return result
     }
 

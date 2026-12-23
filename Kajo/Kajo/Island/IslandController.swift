@@ -104,6 +104,8 @@ final class IslandController {
         change(now: now) { presentation, _ in edit(&presentation) }
     }
 
+    var canShowAlerts: Bool { presentation.canShowAlerts }
+
     /// For when an activity looks different but nothing else about it changed.
     func redraw() { change { _ in } }
 

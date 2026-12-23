@@ -18,6 +18,13 @@ protocol IslandActivity: AnyObject {
     /// The widest this activity ever expands. Zero if it does not.
     var expandedWidth: CGFloat { get }
 
+    /// Off for an activity that takes over something macOS does itself.
+    var isOnByDefault: Bool { get }
+
+    /// The name of a macOS permission it cannot work without, while that is missing.
+    var missingPermission: String? { get }
+    func askForPermission()
+
     /// Called at launch and whenever the user switches the activity on or off,
     /// so it can stop work nobody will see.
     func enabledDidChange(_ isEnabled: Bool)
@@ -28,6 +35,9 @@ protocol IslandActivity: AnyObject {
 }
 
 extension IslandActivity {
+    var isOnByDefault: Bool { true }
+    var missingPermission: String? { nil }
+    func askForPermission() {}
     func enabledDidChange(_ isEnabled: Bool) {}
 }
 

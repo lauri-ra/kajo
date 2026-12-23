@@ -98,6 +98,8 @@ extension IslandPresentation {
             wait(alert, from: id, now: now)
         }
 
+        // The pause is for a run of events the user did not cause.
+        if alert.urgency == .immediate { quietUntil = nil }
         guard quietUntil == nil, let next = nextWaiting(at: now) else { return }
         if let (_, shown) = shownAlert, next.alert.urgency <= shown.urgency { return }
         show(next.alert, from: next.id, now: now)
@@ -126,6 +128,9 @@ extension IslandPresentation {
 
     /// Whether the activity's alert is showing or waiting to.
     public func hasAlert(from id: ActivityID) -> Bool { shownAlert?.id == id || waiting[id] != nil }
+
+    /// Whether an alert would be seen at once, rather than wait behind an open view.
+    public var canShowAlerts: Bool { phase != .expanded && phase != .lip }
 
     /// Pass nil when the content is no longer relevant.
     public mutating func setOngoing(_ value: OngoingContent?, for id: ActivityID, now: Date) {
@@ -319,7 +324,13 @@ private extension IslandPresentation {
 
     mutating func show(_ alert: IslandAlert, from id: ActivityID, now: Date) {
         waiting[id] = nil
-        if shownAlert == nil {
+        if alert.urgency == .immediate {
+            if let (other, interrupted) = shownAlert, other != id, interrupted.urgency == .urgent {
+                wait(interrupted, from: other, now: now)
+            }
+            runStartedAt = nil
+            longestHold = 0
+        } else if shownAlert == nil {
             // Coming straight back after a retreat still counts as one run.
             let continuesRun = runEndedAt.map { now < $0.addingTimeInterval(motion.retreat) } ?? false
             if !continuesRun { runStartedAt = nil; longestHold = 0 }

@@ -16,6 +16,13 @@ struct ActivitySettingsTests {
         #expect(!updated.isEnabled(music))
     }
 
+    @Test func anActivityThatStartsOffKeepsALaterChoice() {
+        var settings = ActivitySettings(order: [agents]).including([agents, battery], startingOff: [battery])
+        #expect(!settings.isEnabled(battery))
+        settings.disabled.remove(battery)
+        #expect(settings.including([agents, battery], startingOff: [battery]).isEnabled(battery))
+    }
+
     @Test func movingClampsToTheList() {
         let all = [agents, music, battery]
         var settings = ActivitySettings(order: all)
