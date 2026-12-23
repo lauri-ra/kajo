@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let settings = NotificationSettings()
     let claudeCodeHooks = ClaudeCodeHooks()
     let displays = DisplaySelection()
+    let loginItem = LoginItem()
     private(set) lazy var simulator = EventSimulator(store: store)
     private(set) lazy var agents = AgentActivity(store: store, settings: settings)
     let music = MusicActivity()
@@ -136,6 +137,8 @@ struct KajoApp: App {
         }
         Settings {
             TabView {
+                GeneralSettingsView(loginItem: delegate.loginItem)
+                    .tabItem { Label("General", systemImage: "gearshape") }
                 ActivitySettingsView(preferences: delegate.activityPreferences)
                     .tabItem { Label("Activities", systemImage: "square.stack") }
                 NotificationSettingsView(settings: delegate.settings)
