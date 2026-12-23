@@ -84,44 +84,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct KajoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
+    /// For trying things by hand, so only debug builds show it unasked. In others:
+    /// `defaults write com.lauri-ra.Kajo showsSimulator -bool true`
+    @AppStorage("showsSimulator") private var showsSimulator = isDebugBuild
+    #if DEBUG
+    private static let isDebugBuild = true
+    #else
+    private static let isDebugBuild = false
+    #endif
+
     // LSUIElement is YES, so there is no Dock icon and no app menu — hence no
     // free Cmd+Q, and the menu below has to provide it. Settings opens only on
     // demand; the island itself is an NSPanel owned by the delegate.
     var body: some Scene {
         MenuBarExtra {
-            Button("Show queue") { delegate.island.expand(delegate.agents.id) }
-                .accessibilityLabel("Show Kajo attention queue")
+            if delegate.store.blockedCount > 0 {
+                Text("\(delegate.store.blockedCount) waiting for you")
+            }
+            Button("Show Agents") { delegate.island.expand(delegate.agents.id) }
                 .disabled(!delegate.activityPreferences.settings.isEnabled(delegate.agents.id))
-            Text(delegate.store.blockedCount == 0
-                 ? "Nothing blocked"
-                 : "\(delegate.store.blockedCount) waiting for attention")
 
-            Menu("Display") {
-                Button(delegate.displays.selectedID == nil ? "✓ System main display" : "System main display") {
-                    delegate.displays.select(nil)
-                }
-                ForEach(delegate.displays.available) { display in
-                    Button((delegate.displays.selectedID == display.id ? "✓ " : "") + display.name) {
-                        delegate.displays.select(display.id)
-                    }
+            Divider()
+
+            if delegate.displays.available.count > 1 {
+                Picker("Display", selection: Binding(get: { delegate.displays.selectedID }, set: { delegate.displays.select($0) })) {
+                    Text("Main Display").tag(UInt32?.none)
+                    Divider()
+                    ForEach(delegate.displays.available) { Text($0.name).tag(UInt32?.some($0.id)) }
                 }
             }
             SettingsLink { Text("Settings…") }
+                .keyboardShortcut(",")
 
-            Menu("Simulator") {
-                Toggle("Show ongoing demo activity",
-                       isOn: Binding { delegate.demo.isRunning } set: { delegate.demo.setRunning($0) })
-                Menu("Battery") {
-                    Button("Plug in") { delegate.battery.simulate(.pluggedIn) }
-                    Button("Unplug") { delegate.battery.simulate(.unplugged) }
-                    Button("Run low") { delegate.battery.simulate(.low) }
+            if showsSimulator {
+                Menu("Simulator") {
+                    Toggle("Show ongoing demo activity",
+                           isOn: Binding { delegate.demo.isRunning } set: { delegate.demo.setRunning($0) })
+                    Menu("Battery") {
+                        Button("Plug in") { delegate.battery.simulate(.pluggedIn) }
+                        Button("Unplug") { delegate.battery.simulate(.unplugged) }
+                        Button("Run low") { delegate.battery.simulate(.low) }
+                    }
+                    Menu("Headphones") {
+                        Button("Connect") { delegate.headphones.simulate(isLow: false) }
+                        Button("Run low") { delegate.headphones.simulate(isLow: true) }
+                    }
+                    Divider()
+                    SimulatorMenu(store: delegate.store, simulator: delegate.simulator)
                 }
-                Menu("Headphones") {
-                    Button("Connect") { delegate.headphones.simulate(isLow: false) }
-                    Button("Run low") { delegate.headphones.simulate(isLow: true) }
-                }
-                Divider()
-                SimulatorMenu(store: delegate.store, simulator: delegate.simulator)
             }
 
             Divider()
