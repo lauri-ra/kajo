@@ -35,7 +35,15 @@ struct GeneralSettingsView: View {
     let loginItem: LoginItem
 
     var body: some View {
-        SettingsPage {
+        SettingsPage { LoginItemToggle(loginItem: loginItem) }
+    }
+}
+
+struct LoginItemToggle: View {
+    let loginItem: LoginItem
+
+    var body: some View {
+        Group {
             Toggle("Open Kajo at login", isOn: Binding(get: {
                 loginItem.status == .enabled
             }, set: { loginItem.setEnabled($0) }))

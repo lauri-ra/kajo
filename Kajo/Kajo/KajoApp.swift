@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let agentHooks = [AgentHooks(.claudeCode), AgentHooks(.codex), AgentHooks(.gemini), AgentHooks(.antigravity)]
     let displays = DisplaySelection()
     let loginItem = LoginItem()
+    let welcome = WelcomeWindow()
     private(set) lazy var simulator = EventSimulator(store: store)
     private(set) lazy var agents = AgentActivity(store: store, settings: settings)
     let music = MusicActivity()
@@ -59,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         volume.start(on: island)
         brightness.start(on: island)
         demo.start(on: island)
-        island.start()
+        welcome.finishFirst(then: { [island] in island.start() }, content: welcomeView)
         let logger = Logger(subsystem: "com.lauri-ra.Kajo", category: "Observation")
         let listener = ObservationListener { [weak self] envelope in
             // Stamped on arrival, since no payload carries a time of its own.
@@ -75,6 +76,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             logger.error("Observation listener could not start")
         }
+    }
+
+    func showWelcome() { welcome.show(content: welcomeView) }
+
+    private func welcomeView() -> some View {
+        WelcomeView(preferences: activityPreferences, agents: agentHooks, loginItem: loginItem,
+                    hasNotch: displays.metrics?.hasNotch == true, isFirstTime: welcome.isPending) { [welcome] in welcome.close() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -114,7 +122,7 @@ struct KajoApp: App {
                 Text("\(delegate.store.blockedCount) waiting for you")
             }
             Button("Show Agents") { delegate.island.expand(delegate.agents.id) }
-                .disabled(!delegate.activityPreferences.settings.isEnabled(delegate.agents.id))
+                .disabled(delegate.welcome.isPending || !delegate.activityPreferences.settings.isEnabled(delegate.agents.id))
 
             Divider()
 
@@ -127,6 +135,7 @@ struct KajoApp: App {
             }
             SettingsLink { Text("Settings…") }
                 .keyboardShortcut(",")
+            Button("Welcome to Kajo…") { delegate.showWelcome() }
 
             if showsSimulator {
                 Menu("Simulator") {

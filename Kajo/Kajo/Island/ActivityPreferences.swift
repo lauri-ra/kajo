@@ -30,6 +30,16 @@ final class ActivityPreferences {
         edit { if enabled { $0.disabled.remove(id) } else { $0.disabled.insert(id) } }
     }
 
+    /// For a switch. Turning an activity on asks for the permission it lacks.
+    func isEnabled(_ activity: any IslandActivity) -> Binding<Bool> {
+        Binding {
+            self.settings.isEnabled(activity.id)
+        } set: {
+            self.setEnabled($0, for: activity.id)
+            if $0, activity.missingPermission != nil { activity.askForPermission() }
+        }
+    }
+
     /// The index counts only the activities on the list.
     func move(_ id: ActivityID, to index: Int) {
         let listed = ordered.map(\.id)
@@ -55,12 +65,7 @@ struct ActivitySettingsView: View {
                 ordered.first { $0.id == id }?.title ?? ""
             }, move: preferences.move) { id in
                 if let activity = ordered.first(where: { $0.id == id }) {
-                    Toggle(isOn: Binding(get: {
-                        preferences.settings.isEnabled(id)
-                    }, set: {
-                        preferences.setEnabled($0, for: id)
-                        if $0, activity.missingPermission != nil { activity.askForPermission() }
-                    })) {
+                    Toggle(isOn: preferences.isEnabled(activity)) {
                         HStack(spacing: 6) {
                             // Symbols differ in width, which would misalign the titles.
                             Image(systemName: activity.symbolName).frame(width: 22)
@@ -68,14 +73,25 @@ struct ActivitySettingsView: View {
                         }
                     }
                     Spacer()
-                    if preferences.settings.isEnabled(id), let permission = activity.missingPermission {
-                        Button("Needs \(permission)…") { activity.askForPermission() }
-                            .foregroundStyle(.orange)
-                    }
+                    MissingPermissionButton(activity: activity, preferences: preferences)
                 }
             }
             Text("Drag to reorder, or use the arrows.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Shown while an activity is on but cannot work yet.
+struct MissingPermissionButton: View {
+    let activity: any IslandActivity
+    let preferences: ActivityPreferences
+
+    var body: some View {
+        if preferences.settings.isEnabled(activity.id), let permission = activity.missingPermission {
+            Button("Needs \(permission)…") { activity.askForPermission() }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.orange)
         }
     }
 }

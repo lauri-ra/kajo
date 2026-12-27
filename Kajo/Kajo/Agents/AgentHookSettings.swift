@@ -44,6 +44,21 @@ final class AgentHooks: Identifiable {
         return nil
     }
 
+    var name: String {
+        switch id {
+        case .claudeCode: "Claude Code"
+        case .codex: "Codex"
+        case .gemini: "Gemini CLI"
+        case .antigravity: "Antigravity"
+        }
+    }
+
+    /// Codex skips new and changed hooks until the user approves them there.
+    var nextStep: String? {
+        guard id == .codex, health == .installed else { return nil }
+        return "Codex ignores new hooks until you trust them: type /hooks in Codex and approve Kajo's."
+    }
+
     func refresh() {
         health = installer.health(at: settingsURL, executablePath: helperPath)
     }
@@ -136,12 +151,12 @@ private struct AgentHookCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(name).font(.headline)
+                Text(hooks.name).font(.headline)
                 Spacer()
                 Label(status.title, systemImage: status.symbol).foregroundStyle(status.color)
             }
             Text(status.detail).font(.callout)
-            if let next = nextStep { Text(next).font(.callout).foregroundStyle(.orange) }
+            if let next = hooks.nextStep { Text(next).font(.callout).foregroundStyle(.orange) }
             HStack {
                 if hooks.health == .notInstalled {
                     Button("Install hooks") { hooks.install() }.disabled(hooks.helperProblem != nil)
@@ -170,21 +185,6 @@ private struct AgentHookCard: View {
 
     private var path: String { "~/" + hooks.installer.settingsPath }
 
-    private var name: String {
-        switch hooks.id {
-        case .claudeCode: "Claude Code"
-        case .codex: "Codex"
-        case .gemini: "Gemini CLI"
-        case .antigravity: "Antigravity"
-        }
-    }
-
-    /// Codex skips new and changed hooks until the user approves them there.
-    private var nextStep: String? {
-        guard hooks.id == .codex, hooks.health == .installed else { return nil }
-        return "Codex ignores new hooks until you trust them: type /hooks in Codex and approve Kajo's."
-    }
-
     @ViewBuilder private var testResult: some View {
         switch hooks.testState {
         case .idle: EmptyView()
@@ -197,9 +197,9 @@ private struct AgentHookCard: View {
     private var status: (title: String, detail: String, symbol: String, color: Color) {
         switch hooks.health {
         case .installed:
-            ("Hooks installed", "\(name) reports to this copy of Kajo.", "checkmark.circle.fill", .green)
+            ("Hooks installed", "\(hooks.name) reports to this copy of Kajo.", "checkmark.circle.fill", .green)
         case .notInstalled:
-            ("Not installed", "Kajo cannot see \(name) sessions yet.", "circle.dashed", .secondary)
+            ("Not installed", "Kajo cannot see \(hooks.name) sessions yet.", "circle.dashed", .secondary)
         case .outdated:
             ("Needs repair", "Some hooks are missing or changed, or point to another copy of Kajo.",
              "exclamationmark.triangle.fill", .orange)

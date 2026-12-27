@@ -11,6 +11,9 @@ protocol IslandActivity: AnyObject {
     var title: String { get }
     var symbolName: String { get }
 
+    /// What the introduction says about a permission macOS will ask for, if any.
+    var permission: String? { get }
+
     /// Changes whenever a view would look different, so the island can skip
     /// redrawing. The views themselves cannot be compared.
     var revision: Int { get }
@@ -36,6 +39,7 @@ protocol IslandActivity: AnyObject {
 
 extension IslandActivity {
     var isOnByDefault: Bool { true }
+    var permission: String? { nil }
     var missingPermission: String? { nil }
     func askForPermission() {}
     func enabledDidChange(_ isEnabled: Bool) {}

@@ -11,6 +11,7 @@ final class LevelActivity: IslandActivity {
     let id: ActivityID
     let title: String
     let symbolName: String
+    let permission: String?
     let expandedWidth: CGFloat = 0
     let isOnByDefault = false
     private(set) var missingPermission: String?
@@ -28,11 +29,12 @@ final class LevelActivity: IslandActivity {
         didSet { if lastShown != oldValue { revision += 1 } }
     }
 
-    private init(id: String, title: String, symbolName: String, keys: any LevelKeys, idle: LevelDisplay,
+    private init(id: String, title: String, symbolName: String, permission: String? = nil, keys: any LevelKeys, idle: LevelDisplay,
                  change: @escaping (ControlKey, _ isFine: Bool) -> LevelDisplay?) {
         self.id = ActivityID(rawValue: id)
         self.title = title
         self.symbolName = symbolName
+        self.permission = permission
         self.keys = keys
         self.change = change
         lastShown = idle
@@ -41,6 +43,7 @@ final class LevelActivity: IslandActivity {
 
     static func volume() -> LevelActivity {
         LevelActivity(id: "volume", title: "Volume", symbolName: "speaker.wave.2.fill",
+                      permission: "Needs the Accessibility permission.",
                       keys: ControlKeyTap(keys: [.volumeUp, .volumeDown, .mute]), idle: .volume(0)) { key, isFine in
             guard let device = OutputDevice.current, let old = device.volume,
                   let next = old.pressing(key, isFine: isFine), device.apply(next, from: old) else { return nil }
@@ -57,6 +60,8 @@ final class LevelActivity: IslandActivity {
 
     func start(on island: IslandController) {
         self.island = island
+        // The introduction shows what is missing before anything is switched on.
+        followPermission()
         // Sent when any app gains or loses the permission. The answer can still be
         // the old one at that moment.
         DistributedNotificationCenter.default().addObserver(

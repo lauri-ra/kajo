@@ -115,7 +115,7 @@ extension EnvironmentValues {
 }
 
 /// For content that replaces other content in the same place, as on the iPhone.
-private struct BlurFade: Transition {
+struct BlurFade: Transition {
     let radius: CGFloat
 
     func body(content: Content, phase: TransitionPhase) -> some View {

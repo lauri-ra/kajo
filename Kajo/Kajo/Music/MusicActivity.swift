@@ -9,6 +9,7 @@ final class MusicActivity: IslandActivity {
     let id = ActivityID(rawValue: "music")
     let title = "Music"
     let symbolName = "music.note"
+    let permission: String? = "macOS will ask to let Kajo control Apple Music."
     let expandedWidth = MusicMetrics.width
     private(set) var revision = 0
 
