@@ -47,6 +47,17 @@ struct ControlsTests {
         #expect(muted.pressing(.volumeUp) == VolumeLevel(level: 9.0 / 16, isMuted: false))
     }
 
+    /// A device answers with 0.9999 after being set to 1.
+    @Test func onlyAKeyThatAsksForMoreThanThereIsReachesTheLimit() {
+        for level in [1, 0.9999] { #expect(LevelLimit(pressing: .volumeUp, at: level) == .maximum) }
+        #expect(LevelLimit(pressing: .brightnessDown, at: 0) == .minimum)
+        #expect(LevelLimit(pressing: .volumeDown, at: 1) == nil)
+        #expect(LevelLimit(pressing: .brightnessUp, at: 0) == nil)
+        #expect(LevelLimit(pressing: .volumeUp, at: 63.0 / 64) == nil)
+        #expect(LevelLimit(pressing: .volumeDown, at: 1.0 / 64) == nil)
+        for level in [0.0, 1] { #expect(LevelLimit(pressing: .mute, at: level) == nil) }
+    }
+
     @Test func brightnessKeysLeaveTheVolumeAlone() {
         #expect(VolumeLevel(level: 0.5, isMuted: false).pressing(.brightnessUp) == nil)
     }

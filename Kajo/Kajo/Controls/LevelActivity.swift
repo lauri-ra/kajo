@@ -52,7 +52,7 @@ final class LevelActivity: IslandActivity {
                       sources: [ControlKeyTap(keys: [.volumeUp, .volumeDown, .mute])], idle: .volume(0)) { key, isFine in
             guard let device = OutputDevice.current, let old = device.volume,
                   let next = old.pressing(key, isFine: isFine), device.apply(next, from: old) else { return nil }
-            return .volume(next.audible)
+            return .volume(next.audible, limit: LevelLimit(pressing: key, at: old.audible))
         }
     }
 
@@ -61,7 +61,9 @@ final class LevelActivity: IslandActivity {
                       permission: "A MacBook’s own keyboard needs the Accessibility permission.",
                       sources: [BrightnessKeys(), ControlKeyTap(keys: [.brightnessUp, .brightnessDown])],
                       idle: .brightness(0)) { key, isFine in
-            DisplayBrightness.nearest?.press(key, isFine: isFine).map { .brightness($0) }
+            DisplayBrightness.nearest?.press(key, isFine: isFine).map {
+                .brightness($0.new, limit: LevelLimit(pressing: key, at: $0.old))
+            }
         }
     }
 
@@ -105,7 +107,7 @@ final class LevelActivity: IslandActivity {
         // If not, a change that is not shown beats a dead key.
         let canShow = island.canShowAlerts
         guard canShow || !passesOnUnhandled, let next = change(key, isFine) else { return false }
-        lastShown = next
+        lastShown = next.limit == nil ? next : next.pushing(after: lastShown)
         guard canShow else { return true }
         let now = Date.now
         island.change(now: now) {

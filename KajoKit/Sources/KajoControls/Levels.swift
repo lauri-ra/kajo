@@ -18,6 +18,26 @@ public enum LevelStep {
         let steps = isFine ? fineSteps : steps
         return max(0, ((level * steps - tolerance).rounded(.up) - 1) / steps)
     }
+
+    fileprivate static let limitTolerance = tolerance / fineSteps
+}
+
+/// The end of the range, when a key asks for more than there is.
+public enum LevelLimit: Equatable, Sendable {
+    case minimum, maximum
+
+    /// Nil if the key still had somewhere to go from this level.
+    public init?(pressing key: ControlKey, at level: Double) {
+        switch key {
+        case .volumeUp, .brightnessUp:
+            guard level >= 1 - LevelStep.limitTolerance else { return nil }
+            self = .maximum
+        case .volumeDown, .brightnessDown:
+            guard level <= LevelStep.limitTolerance else { return nil }
+            self = .minimum
+        case .mute: return nil
+        }
+    }
 }
 
 public struct VolumeLevel: Equatable, Sendable {

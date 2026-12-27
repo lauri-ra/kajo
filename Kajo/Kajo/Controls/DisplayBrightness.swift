@@ -29,8 +29,8 @@ struct DisplayBrightness {
             .map { DisplayBrightness(display: $0, get: functions.get, set: functions.set) }
     }
 
-    /// Nil if the key or the display could not do it.
-    func press(_ key: ControlKey, isFine: Bool) -> Double? {
+    /// The level before and after. Nil if the key or the display could not do it.
+    func press(_ key: ControlKey, isFine: Bool) -> (old: Double, new: Double)? {
         var level: Float = 0
         guard get(display, &level) == 0 else { return nil }
         let next: Double
@@ -39,7 +39,7 @@ struct DisplayBrightness {
         case .brightnessDown: next = LevelStep.down(from: Double(level), isFine: isFine)
         case .volumeUp, .volumeDown, .mute: return nil
         }
-        return set(display, Float(next)) == 0 ? next : nil
+        return set(display, Float(next)) == 0 ? (Double(level), next) : nil
     }
 
     private static let library = dlopen(
