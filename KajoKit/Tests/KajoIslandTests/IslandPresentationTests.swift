@@ -818,4 +818,42 @@ struct IslandBubbleTests {
         #expect(rig.shown == .music)
         #expect(rig.island.bubble == .calls)
     }
+
+    @Test func aBubbleOnlyActivityNeverBringsUpTheIsland() {
+        var rig = rig([])
+        rig.island.setBubble(true, for: .agents, now: at(2))
+        #expect(rig.island.phase == .absent)
+        #expect(rig.island.bubble == nil)
+        rig.island.setOngoing(track, for: .music, now: at(3))
+        rig.advance(4)
+        #expect(rig.shown == .music)
+        #expect(rig.island.bubble == .agents)
+        rig.island.setOngoing(nil, for: .music, now: at(5))
+        #expect(rig.island.bubble == nil)
+        #expect(rig.island.phase == .exiting)
+    }
+
+    @Test func aBubbleOnlyActivityNeverTakesTheIslandWhateverTheOrder() {
+        var rig = rig([.music])
+        rig.island.apply(ActivitySettings(order: [.agents, .music, .calls]), now: at(2))
+        rig.island.setBubble(true, for: .agents, now: at(2))
+        #expect(rig.shown == .music)
+        #expect(rig.island.bubble == .agents)
+        rig.island.setOngoing(track, for: .calls, now: at(3))
+        #expect(rig.island.bubble == .calls)
+        rig.island.setOngoing(nil, for: .calls, now: at(4))
+        rig.island.apply(ActivitySettings(order: order, disabled: [.agents]), now: at(5))
+        #expect(rig.island.bubble == nil)
+    }
+
+    @Test func clickingABubbleOnlyActivityOpensIt() {
+        var rig = rig([.music])
+        rig.island.setBubble(true, for: .agents, now: at(2))
+        rig.island.setExpanded(queue, for: .agents, now: at(2))
+        rig.island.selectBubble(.agents, now: at(3))
+        #expect(rig.island.expansion?.activity == .agents)
+        rig.island.close(now: at(4))
+        #expect(rig.shown == .music)
+        #expect(rig.island.bubble == .agents)
+    }
 }

@@ -47,7 +47,7 @@ extension IslandActivity {
     func askForPermission() {}
     func enabledDidChange(_ isEnabled: Bool) {}
 
-    /// Only asked of activities with ongoing content, and few have any.
+    /// Only asked of activities that can be in the bubble, and few can.
     func bubbleView() -> AnyView { AnyView(EmptyView()) }
 }
 

@@ -57,6 +57,9 @@ public struct IslandPresentation: Equatable, Sendable {
     private var expandable: [ActivityID: ExpandedContent] = [:]
     private var waiting: [ActivityID: WaitingAlert] = [:]
 
+    /// Activities that use the bubble when it is free, but never the island itself.
+    private var bubbleOnly: Set<ActivityID> = []
+
     /// The ongoing activity the user picked over their usual order. Kept only while
     /// it lasts, or one click would quietly overrule Settings from then on.
     private var chosen: ActivityID?
@@ -145,6 +148,13 @@ extension IslandPresentation {
         refreshOngoing(now: now)
     }
 
+    /// For something worth a glance beside other content, but not worth keeping the
+    /// island on screen for by itself.
+    public mutating func setBubble(_ isShown: Bool, for id: ActivityID, now: Date) {
+        advance(to: now)
+        if isShown { bubbleOnly.insert(id) } else { bubbleOnly.remove(id) }
+    }
+
     /// Pass nil when the activity has nothing to expand.
     public mutating func setExpanded(_ value: ExpandedContent?, for id: ActivityID, now: Date) {
         advance(to: now)
@@ -185,12 +195,18 @@ extension IslandPresentation {
     public var bubble: ActivityID? {
         guard phase == .compact, case .ongoing(let main, _) = content else { return nil }
         return rankedOngoing.first { $0 != main }
+            ?? bubbleOnly.filter { settings.isEnabled($0) && $0 != main }.sorted(by: inUserOrder).first
     }
 
-    /// Swaps the bubble's activity with the one in the island.
+    /// Swaps the bubble's activity with the one in the island, or opens it if it only
+    /// has the bubble.
     public mutating func selectBubble(_ id: ActivityID, now: Date) {
         advance(to: now)
         guard bubble == id else { return }
+        guard ongoing[id] != nil else {
+            expand(id, now: now)
+            return
+        }
         chosen = id
         refreshOngoing(now: now)
     }

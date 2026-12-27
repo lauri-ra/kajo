@@ -261,9 +261,13 @@ private extension IslandController {
         let view = BubbleButton(title: activity.title, content: activity.bubbleView()) { [weak self] in
             guard let self else { return }
             change { $0.selectBubble(id, now: $1) }
-            // The island may now be wider and reach under the pointer. It must not
-            // open until the pointer has left and come back.
-            hover?.reset()
+            if presentation.phase == .expanded {
+                hover?.openFromMenu()
+            } else {
+                // The island may now be wider and reach under the pointer. It must not
+                // open until the pointer has left and come back.
+                hover?.reset()
+            }
         }
         return IslandSlot(activity: id, revision: activity.revision, view: AnyView(view))
     }

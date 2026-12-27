@@ -18,6 +18,7 @@ final class AgentActivity: IslandActivity {
     /// Keeps the last headline after its alert ends, for the retreat.
     private var headline: CollapsedState = .idle { didSet { if headline != oldValue { revision += 1 } } }
     private var alertSession: AgentSessionID?
+    private var tally = AgentTally() { didSet { if tally != oldValue { revision += 1 } } }
     private var queue = ExpandedQueue() { didSet { if queue != oldValue { revision += 1 } } }
 
     init(store: AttentionStore, settings: NotificationSettings) {
@@ -44,6 +45,8 @@ final class AgentActivity: IslandActivity {
         .buttonStyle(AgentButtonStyle()))
     }
 
+    func bubbleView() -> AnyView { AnyView(AgentBubbleView(tally: tally)) }
+
     func expandedView() -> AnyView {
         AnyView(AgentQueueView(queue: queue) { [weak self] id in self?.open(id) })
     }
@@ -61,6 +64,9 @@ final class AgentActivity: IslandActivity {
 
     private func refresh(arrivals: Set<String> = [], now: Date) {
         queue.update(buckets: store.buckets, isExpanded: queue.isExpanded)
+        let latest = AgentTally(store.buckets), isAnyAtWork = latest.count > 0
+        // Keeps the last number while the bubble goes away.
+        if isAnyAtWork { tally = latest }
         island?.change(now: now) { island in
             switch nominator.update(snapshot: store.notifications, arrivals: arrivals, preferences: settings.preferences,
                                     isLive: island.hasAlert(from: id), now: now) {
@@ -78,6 +84,7 @@ final class AgentActivity: IslandActivity {
                 break
             }
             island.setExpanded(expandedContent, for: id, now: now)
+            island.setBubble(isAnyAtWork, for: id, now: now)
         }
     }
 
