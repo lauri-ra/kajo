@@ -66,11 +66,12 @@ struct IslandView: View, Equatable {
                 .frame(width: compactFrame.width, height: compactFrame.height)
                 .padding(.top, compactFrame.minY)
                 .id(compact.activity)
-                .transition(.opacity)
+                .transition(BlurFade(radius: blurRadius))
         }
         .environment(\.isBesideNotch, layout.hasHousing)
         .animation(contentFade, value: compact.activity)
-        .modifier(ContentVisibility(isShown: isCompactShown, layout: layout, fade: contentFade))
+        .modifier(ContentVisibility(isShown: isCompactShown, layout: layout, fade: contentFade,
+                                    blurRadius: blurRadius))
     }
 
     private func expandedContent(_ layout: IslandLayout) -> some View {
@@ -82,25 +83,28 @@ struct IslandView: View, Equatable {
             .scrollIndicators(.hidden)
             .frame(width: expanded.width)
             .id(expanded.activity)
-            .transition(.opacity)
+            .transition(BlurFade(radius: blurRadius))
         }
         // Opening one activity after another was open must not show the old one.
         .animation(isSwitching ? contentFade : nil, value: expanded.activity)
         .padding(.top, layout.topInset)
         .padding(.bottom, switcher.isShown ? IslandLayout.switcherHeight : 0)
-        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, fade: contentFade))
+        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, fade: contentFade,
+                                    blurRadius: blurRadius))
     }
 
     private func switcherContent(_ layout: IslandLayout) -> some View {
         ZStack {
-            if switcher.isShown { switcher.transition(.opacity) }
+            if switcher.isShown { switcher.transition(BlurFade(radius: blurRadius)) }
         }
         .animation(contentFade, value: switcher.isShown)
         // Moves the row as one piece while the island resizes around it.
         .geometryGroup()
-        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, fade: contentFade))
+        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, fade: contentFade,
+                                    blurRadius: blurRadius))
     }
 
+    private var blurRadius: CGFloat { reduceMotion ? 0 : IslandChrome.blurRadius }
     private var contentFade: Animation { reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade }
 }
 
@@ -110,13 +114,28 @@ extension EnvironmentValues {
     @Entry var isBesideNotch = true
 }
 
+/// For content that replaces other content in the same place, as on the iPhone.
+private struct BlurFade: Transition {
+    let radius: CGFloat
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .blur(radius: phase.isIdentity ? 0 : radius)
+            .opacity(phase.isIdentity ? 1 : 0)
+    }
+}
+
 private struct ContentVisibility: ViewModifier {
     let isShown: Bool
     let layout: IslandLayout
     let fade: Animation
+    let blurRadius: CGFloat
 
     func body(content: Content) -> some View {
+        let isSharp = isShown && layout.isContentVisible
         content
+            .blur(radius: isSharp ? 0 : blurRadius)
+            .animation(IslandChrome.focus, value: isSharp)
             .opacity(isShown ? 1 : 0)
             .animation(fade, value: isShown)
             .opacity(layout.isContentVisible ? 1 : 0)

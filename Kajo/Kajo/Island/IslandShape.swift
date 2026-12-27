@@ -15,6 +15,10 @@ enum IslandChrome {
 
     /// Faster than the growth, so the wording settles before the shape stops.
     static let fade: Animation = .easeInOut(duration: 0.16 * durationScale)
+
+    /// Slower than the fade, so content is still coming into focus once it can be seen.
+    static let focus: Animation = .easeOut(duration: 0.32 * durationScale)
+    static let blurRadius: CGFloat = 8
 }
 
 /// The island's silhouette around a camera housing: rounded bottom corners, and
