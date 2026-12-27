@@ -20,7 +20,10 @@ struct IslandView: View, Equatable {
     var body: some View {
         if let layout {
             surface(layout)
-                .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 4)
+                // Closed, it should pass for part of the screen's edge, which casts none.
+                .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.surfaceFade) {
+                    $0.shadow(color: .black.opacity(isExpanded ? 0.35 : 0), radius: 10, x: 0, y: 4)
+                }
                 .opacity(layout.isVisible ? 1 : 0)
                 .offset(y: layout.offset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
