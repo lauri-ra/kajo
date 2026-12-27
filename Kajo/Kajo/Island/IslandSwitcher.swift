@@ -26,9 +26,9 @@ struct IslandSwitcher: View, Equatable {
                 Button { select(item.id) } label: {
                     Image(systemName: item.symbolName)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(item.id == selected ? 1 : 0.45))
+                        .foregroundStyle(.faint(item.id == selected ? 1 : 0.45))
                         .frame(width: 34, height: 22)
-                        .background(.white.opacity(item.id == selected ? 0.18 : 0), in: .capsule)
+                        .background(item.id == selected ? AnyShapeStyle(.track(0.18)) : AnyShapeStyle(.clear), in: .capsule)
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)

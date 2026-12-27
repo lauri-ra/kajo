@@ -57,7 +57,7 @@ struct ArtworkView: View {
                 Image(decorative: image, scale: 1).resizable().scaledToFill()
             } else {
                 Rectangle().fill(Color(white: 0.15))
-                Image(systemName: "music.note").font(.system(size: size * 0.45)).foregroundStyle(.white.opacity(0.6))
+                Image(systemName: "music.note").font(.system(size: size * 0.45)).foregroundStyle(.faint(0.6))
             }
         }
         .frame(width: size, height: size)

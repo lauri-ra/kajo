@@ -59,9 +59,10 @@ struct FocusDisplay: Equatable {
             ? FocusMode.unknown.symbolName : mode.symbolName
     }
 
-    var color: Color {
-        guard isOn else { return .white.opacity(0.55) }
-        return switch mode.colorName {
+    var style: AnyShapeStyle { isOn ? AnyShapeStyle(color) : AnyShapeStyle(.faint(0.55)) }
+
+    private var color: Color {
+        switch mode.colorName {
         case "systemRedColor": .red
         case "systemOrangeColor": .orange
         case "systemYellowColor": .yellow
@@ -92,7 +93,7 @@ struct FocusCompactView: View {
             Text(focus.isOn ? "On" : "Off")
         }
         .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(focus.color)
+        .foregroundStyle(focus.style)
         // The system colours are made for either appearance, and the island is black.
         .environment(\.colorScheme, .dark)
         .padding(.horizontal, 12)

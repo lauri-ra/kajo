@@ -7,14 +7,15 @@ import SwiftUI
 struct ScrollingText: NSViewRepresentable {
     let text: String
     let weight: NSFont.Weight
-    let color: NSColor
+    let color: FaintWhite
     let isMoving: Bool
 
     func makeNSView(context: Context) -> ScrollingTextView { ScrollingTextView() }
 
     func updateNSView(_ view: ScrollingTextView, context: Context) {
+        let opacity = color.value(isIncreased: context.environment.increasesContrast)
         view.show(NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: weight), .foregroundColor: color,
+            .font: NSFont.systemFont(ofSize: 13, weight: weight), .foregroundColor: NSColor.white.withAlphaComponent(opacity),
         ]), isMoving: isMoving)
     }
 

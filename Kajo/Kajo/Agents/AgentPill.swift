@@ -23,7 +23,7 @@ struct AgentPill: View {
 
                 Text(text)
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(Color.white.opacity(look.textOpacity))
+                    .foregroundStyle(.faint(look.textOpacity))
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -32,10 +32,10 @@ struct AgentPill: View {
                 if look.overflow > 0 {
                     Text("+\(look.overflow)")
                         .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.7))
+                        .foregroundStyle(.faint(0.7))
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
-                        .background(Capsule().fill(Color.white.opacity(0.15)))
+                        .background(Capsule().fill(.track(0.15)))
                 }
             }
             .padding(.horizontal, 9)
@@ -67,7 +67,7 @@ private struct Appearance {
 
     var text: String?
     var textOpacity: Double = 0.6
-    var markerColor: Color = .white.opacity(0.35)
+    var markerColor = AnyShapeStyle(.faint(0.35))
     var markerSize: CGFloat = 5
     var showsCheck = false
     var overflow = 0
@@ -82,25 +82,25 @@ private struct Appearance {
         case .active(let count):
             text = "\(count) active"
             textOpacity = 0.55
-            markerColor = .white.opacity(0.5)
+            markerColor = AnyShapeStyle(.faint(0.5))
 
         case .attention(let headline, let overflow, .providerConfirmed):
             text = headline
             textOpacity = 0.95
-            markerColor = .orange
+            markerColor = AnyShapeStyle(.orange)
             markerSize = 6
             self.overflow = overflow
 
         case .attention(let headline, let overflow, .inferred):
             text = headline
             textOpacity = 0.7
-            markerColor = .white.opacity(0.45)
+            markerColor = AnyShapeStyle(.faint(0.45))
             markerSize = 6
             self.overflow = overflow
 
         case .completion(let text):
             self.text = text
-            markerColor = .white.opacity(0.5)
+            markerColor = AnyShapeStyle(.faint(0.5))
             showsCheck = true
         }
     }

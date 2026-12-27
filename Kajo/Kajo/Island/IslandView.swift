@@ -7,6 +7,7 @@ struct IslandView: View, Equatable {
     var layout: IslandLayout?
     var isExpanded = false
     var reduceMotion = false
+    var increasesContrast = false
 
     /// False when `compact` only holds what was last shown. Fading that out while
     /// the open view fades in would flash an old alert.
@@ -41,6 +42,7 @@ struct IslandView: View, Equatable {
                 .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.surfaceFade, value: layout.isVisible)
                 .allowsHitTesting(layout.isVisible)
                 .accessibilityHidden(!layout.isVisible)
+                .environment(\.increasesContrast, increasesContrast)
         }
     }
 

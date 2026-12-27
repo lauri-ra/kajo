@@ -58,7 +58,7 @@ struct LevelCompactView: View {
                 .frame(width: 20, alignment: .leading)
                 .contentTransition(.identity)
             if isBesideNotch { Spacer() }
-            Capsule().fill(.white.opacity(0.25))
+            Capsule().fill(.track(0.25))
                 .overlay(alignment: .leading) {
                     Rectangle().fill(.white).scaleEffect(x: level.level, anchor: .leading)
                 }

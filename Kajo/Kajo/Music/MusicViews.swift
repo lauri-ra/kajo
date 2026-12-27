@@ -25,7 +25,7 @@ enum MusicMetrics {
     static let height: CGFloat = 160
     static let sideWidth: CGFloat = 44
     static let pillWidth: CGFloat = 120
-    static let gray = Color.white.opacity(0.55)
+    static let gray = FaintWhite.faint(0.55)
 }
 
 struct MusicCompactView: View {
@@ -101,8 +101,8 @@ struct MusicExpandedView: View {
                 .scaleEffect(music.isPlaying || reduceMotion ? 1 : 0.85)
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: music.isPlaying)
             VStack(alignment: .leading, spacing: 1) {
-                ScrollingText(text: title, weight: .semibold, color: .white, isMoving: music.isOpen && !reduceMotion)
-                ScrollingText(text: music.track.artist, weight: .regular, color: .white.withAlphaComponent(0.55),
+                ScrollingText(text: title, weight: .semibold, color: .faint(1), isMoving: music.isOpen && !reduceMotion)
+                ScrollingText(text: music.track.artist, weight: .regular, color: MusicMetrics.gray,
                               isMoving: music.isOpen && !reduceMotion)
             }
             Spacer(minLength: 0)
@@ -148,6 +148,7 @@ private struct ProgressRow: View {
 
     /// Where the pointer is along the bar during a drag, from 0 to 1.
     @GestureState private var dragged: Double?
+    @Environment(\.increasesContrast) private var increasesContrast
 
     var body: some View {
         content
@@ -173,9 +174,9 @@ private struct ProgressRow: View {
         return HStack(spacing: 7) {
             Text(time(shown)).frame(minWidth: 22, alignment: .leading)
             GeometryReader { space in
-                Capsule().fill(.white.opacity(0.15))
+                Capsule().fill(.track(0.15))
                     .overlay {
-                        Rectangle().fill(.white.opacity(isDragging ? 1 : 0.62))
+                        Rectangle().fill(isDragging ? .white : FaintWhite.faint(0.62).color(isIncreased: increasesContrast))
                             .scaleEffect(x: shown / duration, anchor: .leading)
                     }
                     .clipShape(.capsule)
@@ -188,7 +189,7 @@ private struct ProgressRow: View {
             Text("−" + time(duration - shown)).frame(minWidth: 27, alignment: .trailing)
         }
         .font(.system(size: 10, weight: .medium).monospacedDigit())
-        .foregroundStyle(isDragging ? .white : MusicMetrics.gray)
+        .foregroundStyle(isDragging ? .white : MusicMetrics.gray.color(isIncreased: increasesContrast))
         .animation(.spring(response: 0.25, dampingFraction: 0.8), value: isDragging)
         .accessibilityElement(children: .combine)
         .accessibilityAdjustableAction { direction in

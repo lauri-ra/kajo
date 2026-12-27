@@ -60,7 +60,7 @@ struct AgentQueueView: View {
             if queue.sections.isEmpty {
                 Text(queue.newItemCount > 0 ? "Queue updated" : "Nothing waiting")
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.white.opacity(0.45))
+                    .foregroundStyle(.faint(0.45))
                     .frame(height: AgentQueueMetrics.placeholderHeight)
             } else {
                 ForEach(queue.sections) { section in
@@ -73,7 +73,7 @@ struct AgentQueueView: View {
                     ? "1 new item · Reopen to view"
                     : "\(queue.newItemCount) new items · Reopen to view")
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.white.opacity(0.55))
+                    .foregroundStyle(.faint(0.55))
                     .lineLimit(1)
                     .frame(height: AgentQueueMetrics.updateNoticeHeight, alignment: .leading)
             }
@@ -88,7 +88,7 @@ struct AgentQueueView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title(for: section.kind))
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.35))
+                .foregroundStyle(.faint(0.35))
                 .textCase(.uppercase)
                 .frame(height: AgentQueueMetrics.headerHeight, alignment: .leading)
 
@@ -126,7 +126,7 @@ private struct RemovedRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(Color.white.opacity(0.15))
+                .fill(.faint(0.15))
                 .frame(width: 5, height: 5)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -136,7 +136,7 @@ private struct RemovedRow: View {
                 Text("No longer in queue")
                     .font(.system(size: 10))
             }
-            .foregroundStyle(Color.white.opacity(0.35))
+            .foregroundStyle(.faint(0.35))
 
             Spacer(minLength: 4)
         }
@@ -159,12 +159,12 @@ private struct AttentionRowView: View {
                 HStack(spacing: 6) {
                     Text(row.projectName)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.95))
+                        .foregroundStyle(.faint(0.95))
                         .lineLimit(1)
 
                     Text(kindLabel)
                         .font(.system(size: 10))
-                        .foregroundStyle(Color.white.opacity(0.5))
+                        .foregroundStyle(.faint(0.5))
                         .lineLimit(1)
                 }
 
@@ -172,7 +172,7 @@ private struct AttentionRowView: View {
                 // paths and commands, where both ends carry the meaning.
                 Text(detail)
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.white.opacity(0.45))
+                    .foregroundStyle(.faint(0.45))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -183,19 +183,19 @@ private struct AttentionRowView: View {
             // need purely to keep a waiting time honest.
             Text(row.item.createdAt, style: .relative)
                 .font(.system(size: 10).monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.4))
+                .foregroundStyle(.faint(0.4))
                 .lineLimit(1)
                 .fixedSize()
         }
         .frame(height: AgentQueueMetrics.rowHeight)
     }
 
-    private var tint: Color {
+    private var tint: AnyShapeStyle {
         switch (row.item.kind, row.item.confidence) {
-        case (.approval, _), (.input, _): .orange
-        case (.problem, .providerConfirmed): .orange
-        case (.problem, .inferred): Color.white.opacity(0.4)
-        case (.readyForReview, _): Color.white.opacity(0.55)
+        case (.approval, _), (.input, _): AnyShapeStyle(.orange)
+        case (.problem, .providerConfirmed): AnyShapeStyle(.orange)
+        case (.problem, .inferred): AnyShapeStyle(.faint(0.4))
+        case (.readyForReview, _): AnyShapeStyle(.faint(0.55))
         }
     }
 
@@ -226,22 +226,22 @@ private struct BackgroundRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(Color.white.opacity(0.25))
+                .fill(.faint(0.25))
                 .frame(width: 5, height: 5)
 
             Text(session.project.displayName(for: session.id))
                 .font(.system(size: 11))
-                .foregroundStyle(Color.white.opacity(0.7))
+                .foregroundStyle(.faint(0.7))
                 .lineLimit(1)
 
             Text(phaseLabel)
                 .font(.system(size: 10))
-                .foregroundStyle(Color.white.opacity(0.4))
+                .foregroundStyle(.faint(0.4))
 
             if let activity = session.currentActivity {
                 Text(activity.label)
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.white.opacity(0.35))
+                    .foregroundStyle(.faint(0.35))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -250,7 +250,7 @@ private struct BackgroundRow: View {
 
             Text(session.startedAt, style: .relative)
                 .font(.system(size: 10).monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.3))
+                .foregroundStyle(.faint(0.3))
                 .lineLimit(1)
                 .fixedSize()
         }
