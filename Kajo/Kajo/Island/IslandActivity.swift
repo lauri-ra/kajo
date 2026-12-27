@@ -33,6 +33,9 @@ protocol IslandActivity: AnyObject {
     func enabledDidChange(_ isEnabled: Bool)
 
     func compactView(for content: IslandPresentation.Content) -> AnyView
+
+    /// One small live thing for the round bubble, when another activity has the island.
+    func bubbleView() -> AnyView
     func expandedView() -> AnyView
     func expandedViewDidChange(isOpen: Bool, now: Date)
 }
@@ -43,6 +46,9 @@ extension IslandActivity {
     var missingPermission: String? { nil }
     func askForPermission() {}
     func enabledDidChange(_ isEnabled: Bool) {}
+
+    /// Only asked of activities with ongoing content, and few have any.
+    func bubbleView() -> AnyView { AnyView(EmptyView()) }
 }
 
 /// One activity's view with enough identity to tell whether it changed.

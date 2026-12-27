@@ -59,7 +59,7 @@ struct ActivitySettingsView: View {
     var body: some View {
         let ordered = preferences.ordered
         SettingsPage {
-            Text("Choose what the island can show. When several want to stay visible, the highest one wins.")
+            Text("Choose what the island can show. When several want to stay visible, the highest one gets the island and the next one a small bubble beside it.")
                 .foregroundStyle(.secondary)
             ReorderableRows(ids: ordered.map(\.id), title: { id in
                 ordered.first { $0.id == id }?.title ?? ""

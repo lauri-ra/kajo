@@ -31,6 +31,12 @@ final class DemoActivity: IslandActivity {
 
     func compactView(for content: IslandPresentation.Content) -> AnyView { AnyView(DemoCompactView(isPaused: isPaused)) }
 
+    func bubbleView() -> AnyView {
+        AnyView(Image(systemName: isPaused ? "pause.fill" : "waveform")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.orange))
+    }
+
     func expandedView() -> AnyView { AnyView(DemoExpandedView(isPaused: isPaused) { [weak self] in
             guard let self else { return }
             isPaused.toggle()
@@ -52,6 +58,7 @@ private struct DemoCompactView: View {
             Image(systemName: isPaused ? "pause.fill" : "waveform")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.orange)
+                .modifier(YieldsToBubble())
         }
         .padding(.horizontal, 12)
         .accessibilityElement()

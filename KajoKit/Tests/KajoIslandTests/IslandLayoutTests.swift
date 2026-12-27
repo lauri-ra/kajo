@@ -18,10 +18,12 @@ private let external = ScreenMetrics(
 private func layout(
     _ phase: IslandPresentation.Phase, on screen: ScreenMetrics, after elapsed: TimeInterval = 0,
     motion: IslandMotion = .standard,
-    compact: CompactLayout? = .belowNotch(width: 280, height: 24), height: CGFloat = 200, switcher: Bool = false
+    compact: CompactLayout? = .belowNotch(width: 280, height: 24), height: CGFloat = 200, switcher: Bool = false,
+    bubble: Bool = false
 ) -> IslandLayout {
     IslandLayout(on: screen, phase: phase, elapsed: elapsed, motion: motion, compact: compact,
-                 expandedSize: CGSize(width: 380, height: height), showsSwitcher: switcher, maxExpandedWidth: 380)
+                 expandedSize: CGSize(width: 380, height: height), showsSwitcher: switcher, maxExpandedWidth: 380,
+                 hasBubble: bubble)
 }
 
 @Suite("Island layout with a notch")
@@ -232,5 +234,103 @@ struct SharedLayoutTests {
         #expect(leaving.offset == resting.offset)
         #expect(!leaving.isVisible)
         #expect(!layout(.absent, on: screen, motion: .reduced).isVisible)
+    }
+}
+
+@Suite("Island layout with a second activity")
+struct BubbleLayoutTests {
+    private let content = CompactLayout.besideNotch(sideWidth: 44, pillWidth: 120)
+
+    @Test func sitsRightOfTheFloatingPillAtTheSameHeight() {
+        let shown = layout(.compact, on: external, compact: content, bubble: true)
+        #expect(shown.bubbleCentre == CGPoint(x: 44 + 6 + 13, y: 13))
+        #expect(shown.bubbleClickRegion == CGRect(x: 1280 + 34, y: 1440 - 2 - 26, width: 26, height: 26))
+    }
+
+    @Test func sitsMidwayDownTheHousing() {
+        let shown = layout(.compact, on: macBook, compact: content, bubble: true)
+        #expect(shown.bubbleCentre == CGPoint(x: 120.5 + 6 + 13, y: 16))
+        #expect(shown.bubbleClickRegion == CGRect(x: 863.5 + 110.5, y: 1117 - 29, width: 26, height: 26))
+    }
+
+    @Test(arguments: [macBook, external])
+    func onlyTheBubbleTakesClicksAndThePairIsNoWiderThanTheIslandAlone(screen: ScreenMetrics) throws {
+        let alone = layout(.compact, on: screen, compact: content)
+        let pair = layout(.compact, on: screen, compact: content, bubble: true)
+        #expect(alone.bubbleClickRegion == nil)
+        #expect(pair.clickRegion == nil)
+        let before = try #require(alone.hoverBody), after = try #require(pair.hoverBody)
+        let bubble = try #require(pair.bubbleClickRegion).offsetBy(dx: screen.frame.minX, dy: screen.frame.minY)
+        #expect(after.minX == before.minX)
+        #expect(bubble.maxX == before.maxX)
+        #expect(bubble.minX - after.maxX == IslandLayout.bubbleGap)
+        #expect(pair.stage == alone.stage)
+    }
+
+    @Test func aNarrowIslandNeverUncoversTheHousing() throws {
+        let pair = layout(.compact, on: macBook, compact: .besideNotch(sideWidth: 20), bubble: true)
+        let body = try #require(pair.hoverBody), housing = try #require(macBook.notchFrame)
+        #expect(body.maxX >= housing.maxX && body.minX <= housing.minX)
+    }
+
+    /// Also at the very top of the screen, where the sensor reaches past a short pill.
+    @Test(arguments: [macBook, external], [CGFloat(60), 120, 200])
+    func pointingAtTheBubbleNeverOpensTheIsland(screen: ScreenMetrics, width: CGFloat) throws {
+        let pair = layout(.compact, on: screen, compact: .besideNotch(sideWidth: 44, pillWidth: width), bubble: true)
+        let bubble = try #require(pair.bubbleClickRegion).offsetBy(dx: screen.frame.minX, dy: screen.frame.minY)
+        for x in [bubble.minX, bubble.midX, bubble.maxX] {
+            for y in [bubble.minY, bubble.midY, screen.frame.maxY] {
+                #expect(!pair.hoverRegions.contains { HoverRegion.contains(CGPoint(x: x, y: y), in: $0) })
+            }
+        }
+        let body = try #require(pair.hoverBody)
+        #expect(pair.hoverRegions.contains { HoverRegion.contains(CGPoint(x: body.midX, y: body.midY), in: $0) })
+    }
+
+    @Test(arguments: [macBook, external])
+    func withoutOneItWaitsBehindTheIsland(screen: ScreenMetrics) {
+        for phase in [IslandPresentation.Phase.absent, .entering, .compact, .peek, .expanded, .exiting] {
+            let alone = layout(phase, on: screen, compact: content)
+            #expect(alone.bubbleCentre.x + IslandLayout.bubbleSize / 2 <= alone.bodySize.width / 2)
+            #expect(alone.bubbleCentre.x >= 0)
+        }
+    }
+
+    @Test(arguments: [macBook, external])
+    func theWidestPairFitsTheDrawingArea(screen: ScreenMetrics) {
+        let pair = IslandLayout(on: screen, phase: .compact, elapsed: 0, motion: .standard,
+                                compact: .besideNotch(sideWidth: 500, pillWidth: 500), expandedSize: .zero,
+                                showsSwitcher: false, maxExpandedWidth: 0, hasBubble: true)
+        #expect(pair.bubbleCentre.x + IslandLayout.bubbleSize / 2 <= pair.stage.width / 2)
+    }
+
+    private func neck(_ end: BubbleNeck.Circle, gap: CGFloat) -> BubbleNeck? {
+        let bubble = CGPoint(x: end.centre.x + end.radius + gap + 13, y: end.centre.y)
+        return BubbleNeck(from: end, to: BubbleNeck.Circle(centre: bubble, radius: 13))
+    }
+
+    @Test func theNeckThinsOutAndBreaksBeforeTheBubbleSettles() {
+        let end = BubbleNeck.Circle(centre: CGPoint(x: 47, y: 13), radius: 13)
+        let widths = [0, 1, 2, 3, 4].map { neck(end, gap: $0)?.thickness ?? 0 }
+        #expect(widths.allSatisfy { $0 > 0 && $0 < IslandLayout.bubbleSize })
+        #expect(widths == widths.sorted(by: >))
+        #expect(neck(end, gap: IslandLayout.bubbleGap) == nil)
+        // A spring moves a little too far before it rests.
+        #expect(neck(end, gap: IslandLayout.bubbleGap + 1) == nil)
+        #expect(neck(end, gap: -26) == nil)
+    }
+
+    /// The open island's corner is larger than the bubble and lower.
+    @Test func theNeckTouchesBothCirclesWithoutCuttingIntoThem() throws {
+        let corner = BubbleNeck.Circle(centre: CGPoint(x: 100, y: 28), radius: 28)
+        let bubble = BubbleNeck.Circle(centre: CGPoint(x: 140, y: 13), radius: 13)
+        let neck = try #require(BubbleNeck(from: corner, to: bubble))
+        #expect(neck.above.centre.y < neck.below.centre.y)
+        for arc in [neck.above, neck.below] {
+            for circle in [corner, bubble] {
+                let distance = hypot(arc.centre.x - circle.centre.x, arc.centre.y - circle.centre.y)
+                #expect(abs(distance - arc.radius - circle.radius) < 1e-9)
+            }
+        }
     }
 }

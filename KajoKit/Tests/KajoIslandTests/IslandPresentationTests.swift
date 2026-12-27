@@ -717,3 +717,105 @@ struct IslandFeedbackTests {
         #expect(!rig.island.canShowAlerts)
     }
 }
+
+@Suite("Two ongoing activities")
+struct IslandBubbleTests {
+    private let order = [ActivityID.music, .calls, .battery]
+
+    private func rig(_ ids: [ActivityID] = [.calls, .music]) -> Rig {
+        var rig = Rig(island: IslandPresentation(settings: ActivitySettings(order: order)))
+        for id in ids { rig.island.setOngoing(track, for: id, now: origin) }
+        rig.advance(1)
+        return rig
+    }
+
+    @Test func theUsersOrderDecidesWhichIsMain() {
+        let rig = rig()
+        #expect(rig.shown == .music)
+        #expect(rig.island.bubble == .calls)
+        #expect(rig.island.nextDeadline(after: at(1)) == nil)
+    }
+
+    @Test func oneActivityHasNoBubbleAndAThirdWaits() {
+        #expect(rig([.music]).island.bubble == nil)
+        var three = rig([.battery, .calls, .music])
+        #expect(three.island.bubble == .calls)
+        three.island.setOngoing(nil, for: .calls, now: at(2))
+        #expect(three.island.bubble == .battery)
+    }
+
+    @Test func theBubbleAppearsOnceTheIslandHasArrived() {
+        var rig = Rig()
+        rig.play()
+        rig.island.setOngoing(track, for: .calls, now: at(0.1))
+        #expect(rig.island.phase == .entering)
+        #expect(rig.island.bubble == nil)
+        rig.advance(motion.entrance + 0.01)
+        #expect(rig.island.bubble != nil)
+    }
+
+    @Test func clickingSwapsTheTwoAndBack() {
+        var rig = rig()
+        rig.island.selectBubble(.calls, now: at(2))
+        #expect(rig.shown == .calls)
+        #expect(rig.island.bubble == .music)
+        rig.island.selectBubble(.music, now: at(3))
+        #expect(rig.shown == .music)
+        #expect(rig.island.bubble == .calls)
+    }
+
+    @Test func aClickOnABubbleThatHasChangedDoesNothing() {
+        var rig = rig()
+        rig.island.selectBubble(.battery, now: at(2))
+        #expect(rig.shown == .music)
+    }
+
+    @Test func theChoiceLastsAsLongAsTheActivity() {
+        var rig = rig()
+        rig.island.selectBubble(.calls, now: at(2))
+        rig.island.setOngoing(OngoingContent(startedAt: at(3), layout: wings), for: .calls, now: at(3))
+        #expect(rig.shown == .calls)
+        rig.island.setOngoing(nil, for: .calls, now: at(4))
+        #expect(rig.shown == .music)
+        rig.island.setOngoing(track, for: .calls, now: at(5))
+        #expect(rig.shown == .music)
+    }
+
+    @Test func aNewOrderReplacesTheChoiceButOtherSettingsDoNot() {
+        var rig = rig()
+        rig.island.selectBubble(.calls, now: at(2))
+        rig.island.apply(ActivitySettings(order: order, disabled: [.battery]), now: at(3))
+        #expect(rig.shown == .calls)
+        rig.island.apply(ActivitySettings(order: [.battery, .music, .calls]), now: at(4))
+        #expect(rig.shown == .music)
+    }
+
+    @Test func switchingOneOffLeavesTheOther() {
+        var rig = rig()
+        rig.island.selectBubble(.calls, now: at(2))
+        rig.island.apply(ActivitySettings(order: order, disabled: [.calls]), now: at(3))
+        #expect(rig.shown == .music)
+        #expect(rig.island.bubble == nil)
+    }
+
+    @Test func anAlertTakesOverAndBothReturn() {
+        var rig = rig()
+        rig.island.selectBubble(.calls, now: at(2))
+        rig.arrive(approval(), at: 3)
+        #expect(rig.shown == .agents)
+        #expect(rig.island.bubble == nil)
+        rig.advance(8.1)
+        #expect(rig.shown == .calls)
+        #expect(rig.island.bubble == .music)
+    }
+
+    @Test func openingHidesTheBubbleAndClosingBringsItBack() {
+        var rig = rig()
+        rig.island.setExpanded(player, for: .music, now: at(2))
+        rig.island.expand(.music, now: at(2))
+        #expect(rig.island.bubble == nil)
+        rig.island.close(now: at(3))
+        #expect(rig.shown == .music)
+        #expect(rig.island.bubble == .calls)
+    }
+}

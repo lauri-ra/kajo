@@ -21,6 +21,15 @@ public struct IslandLayout: Equatable, Sendable {
     /// Added below the open content when there is something to switch to.
     public static let switcherHeight: CGFloat = 32
 
+    /// The corners of the open island, limited to half its height while it is low.
+    public static let cardRadius: CGFloat = 28
+
+    /// The round bubble for a second activity, as high as the pill it separates from.
+    public static let bubbleSize = ScreenMetrics.pillHeight
+
+    /// Between the island and the bubble. Small, because the bubble covers more of the menu bar.
+    public static let bubbleGap: CGFloat = 6
+
     /// Used when closing leaves no content to measure.
     private static let defaultCompact = CompactLayout.belowNotch(width: 280, height: 24)
 
@@ -29,6 +38,10 @@ public struct IslandLayout: Equatable, Sendable {
 
     // What to draw. The body is the visible part, below any camera housing.
     public let bodySize: CGSize
+
+    /// How far the body's middle is from its usual place. The bubble takes its room from
+    /// the island's right side, so that together they cover no more of the menu bar.
+    public let bodyShift: CGFloat
     public let topInset: CGFloat
 
     /// The camera housing's width, or zero without one.
@@ -41,8 +54,13 @@ public struct IslandLayout: Equatable, Sendable {
     /// content's size, because resizing it would stretch text mid-animation.
     public let stage: CGRect
 
-    /// The only part that takes clicks, measured from the screen's own corner.
+    /// The parts that take clicks, measured from the screen's own corner.
     public let clickRegion: CGRect?
+    public let bubbleClickRegion: CGRect?
+
+    /// The bubble's centre, measured from the middle of the body's top edge. Without a
+    /// bubble it lies behind the body, which is where it comes from and returns to.
+    public let bubbleCentre: CGPoint
 
     // Pointer regions, in global coordinates.
     public let hoverBody: CGRect?
@@ -60,6 +78,7 @@ public struct IslandLayout: Equatable, Sendable {
     ///   - expandedSize: The size the open content asks for. Its height is limited to the screen.
     ///   - showsSwitcher: Whether the open content needs room below it for the switcher.
     ///   - maxExpandedWidth: The widest any content can open to.
+    ///   - hasBubble: Whether a second activity shows beside the compact content.
     public init(
         on screen: ScreenMetrics,
         phase: IslandPresentation.Phase,
@@ -68,7 +87,8 @@ public struct IslandLayout: Equatable, Sendable {
         compact: CompactLayout?,
         expandedSize: CGSize,
         showsSwitcher: Bool,
-        maxExpandedWidth: CGFloat
+        maxExpandedWidth: CGFloat,
+        hasBubble: Bool = false
     ) {
         let notch = screen.notchFrame
         let isPresented = phase != .absent
@@ -79,7 +99,7 @@ public struct IslandLayout: Equatable, Sendable {
 
         let compactFrame = Self.compactFrame(of: compact ?? Self.defaultCompact, on: screen)
 
-        let full: CGSize = switch phase {
+        var full: CGSize = switch phase {
         case .expanded:
             CGSize(width: expandedSize.width,
                    height: min(expandedSize.height + (showsSwitcher ? Self.switcherHeight : 0),
@@ -90,7 +110,12 @@ public struct IslandLayout: Equatable, Sendable {
             CGSize(width: max(compactFrame.width, notch?.width ?? 0),
                    height: compactFrame.maxY - (notch?.height ?? 0))
         }
-        let settled = screen.islandFrame(width: full.width, height: full.height)
+        // Never into the housing, nor so far that a pill is shorter than two circles.
+        let spare = notch.map { (full.width - $0.width) / 2 } ?? full.width - 2 * ScreenMetrics.pillHeight
+        let given = hasBubble ? max(0, min(Self.bubbleGap + Self.bubbleSize, spare)) : 0
+        full.width -= given
+        bodyShift = -given / 2
+        let settled = screen.islandFrame(width: full.width, height: full.height).offsetBy(dx: bodyShift, dy: 0)
 
         if motion.isReduced {
             bodySize = full
@@ -111,7 +136,9 @@ public struct IslandLayout: Equatable, Sendable {
         isVisible = isPresented && !(motion.isReduced && isRetreating)
         self.isContentVisible = isContentVisible
 
-        let stageWidth = max(maxExpandedWidth, housingWidth + 2 * Self.maxSideWidth) + 2 * (Self.shoulder + Self.shadowMargin)
+        let widestCompact = max(housingWidth + 2 * Self.maxSideWidth, Self.maxPillWidth)
+        let stageWidth = max(max(maxExpandedWidth, widestCompact) + 2 * (Self.shoulder + Self.shadowMargin),
+                             widestCompact + 2 * (Self.bubbleGap + Self.bubbleSize))
         let centre = (notch ?? screen.frame).midX - screen.frame.minX
         stage = CGRect(x: centre - stageWidth / 2, y: 0, width: stageWidth, height: screen.frame.height)
 
@@ -120,9 +147,25 @@ public struct IslandLayout: Equatable, Sendable {
         clickRegion = isInteractive && !isBeside ? settled.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY) : nil
         let body = isContentVisible || phase == .peek ? settled : nil
         hoverBody = body
+
+        // Tucked in as far as the round corner of the open island, which would not cover it further out.
+        bubbleCentre = CGPoint(
+            x: hasBubble ? bodySize.width / 2 + Self.bubbleGap + Self.bubbleSize / 2
+                : max(0, bodySize.width / 2 - Self.cardRadius),
+            y: (notch?.height ?? Self.bubbleSize) / 2)
+        let bubble = hasBubble ? CGRect(
+            x: settled.midX + bubbleCentre.x - Self.bubbleSize / 2,
+            y: settled.maxY - bubbleCentre.y - Self.bubbleSize / 2,
+            width: Self.bubbleSize, height: Self.bubbleSize) : nil
+        bubbleClickRegion = bubble?.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
+
         // The margin also covers the gap above a floating pill.
-        hoverRegions = [screen.recoverySensor]
-            + (body.map { [$0.insetBy(dx: -4, dy: -4).intersection(screen.frame)] } ?? [])
+        let bodyRegion = body?.insetBy(dx: -4, dy: -4).intersection(screen.frame)
+        var sensor = screen.recoverySensor
+        // The sensor is wider than a short pill. Under the bubble it would open the
+        // island when the pointer came to click the bubble.
+        if bubble != nil, let bodyRegion { sensor.size.width = min(sensor.maxX, bodyRegion.maxX) - sensor.minX }
+        hoverRegions = [sensor] + (bodyRegion.map { [$0] } ?? [])
         usesEdgeRecovery = notch == nil && [.absent, .peek, .exiting].contains(phase)
     }
 

@@ -17,9 +17,19 @@ struct IslandView: View, Equatable {
     var isSwitching = false
     var switcher = IslandSwitcher()
 
+    /// The second activity. Like `compact`, it stays after it hides so that it can fade out.
+    var bubble = IslandSlot()
+    var isBubbleShown = false
+    var isBubbleHovered = false
+
     var body: some View {
         if let layout {
-            surface(layout)
+            // Side by side in code, because a view attached to the island is placed by the size
+            // the island will have, not the one it has while it moves.
+            ZStack(alignment: .top) {
+                bubbleSurface(layout)
+                surface(layout)
+            }
                 // Closed, it should pass for part of the screen's edge, which casts none.
                 .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.surfaceFade) {
                     $0.shadow(color: .black.opacity(isExpanded ? 0.35 : 0), radius: 10, x: 0, y: 4)
@@ -37,21 +47,55 @@ struct IslandView: View, Equatable {
     @ViewBuilder private func surface(_ layout: IslandLayout) -> some View {
         let size = layout.bodySize
         if layout.hasHousing {
-            NotchedSurface(bodyWidth: size.width, bodyHeight: size.height,
+            NotchedSurface(bodyWidth: size.width, bodyHeight: size.height, shift: layout.bodyShift,
                            topInset: layout.topInset, housingWidth: layout.housingWidth,
                            content: content(layout), switcher: switcherContent(layout))
-                .animation(reduceMotion ? nil : IslandChrome.motion, value: size)
+                .animation(reduceMotion ? nil : IslandChrome.motion, value: [size.width, size.height, layout.bodyShift])
         } else {
             // The radius is limited to half the height, so a low pill has round
             // ends and becomes a card as it grows.
             let shape = RoundedRectangle(cornerRadius: IslandChrome.expandedRadius, style: .continuous)
             shape.fill(.black)
-                .overlay(alignment: .top) { content(layout) }
+                // The content keeps its place on the screen.
+                .overlay(alignment: .top) { content(layout).offset(x: -layout.bodyShift) }
                 .overlay(alignment: .bottom) { switcherContent(layout) }
                 .clipShape(shape)
                 .frame(width: size.width, height: size.height)
                 .animation(reduceMotion ? nil : IslandChrome.motion, value: size)
+                .offset(x: layout.bodyShift)
+                .animation(reduceMotion ? nil : IslandChrome.motion, value: layout.bodyShift)
         }
+    }
+
+    @ViewBuilder private func bubbleSurface(_ layout: IslandLayout) -> some View {
+        let surface = BubbleSurface(
+            bodySize: layout.bodySize, bodyShift: layout.bodyShift, centreX: layout.bubbleCentre.x, centreY: layout.bubbleCentre.y,
+            hasHousing: layout.hasHousing, isHovered: isBubbleHovered && !reduceMotion, content: bubbleContent
+        )
+        .allowsHitTesting(isBubbleShown)
+        .accessibilityHidden(!isBubbleShown)
+        if reduceMotion {
+            // Removed instead of moved, so it fades where it was.
+            ZStack {
+                if isBubbleShown { surface.transition(.opacity) }
+            }
+            .animation(IslandChrome.reducedMotionFade, value: isBubbleShown)
+        } else {
+            surface.animation(IslandChrome.motion, value: [layout.bodySize.width, layout.bodySize.height, layout.bodyShift, layout.bubbleCentre.x])
+        }
+    }
+
+    private var bubbleContent: some View {
+        ZStack {
+            bubble.view
+                .id(bubble.activity)
+                .transition(BlurFade(radius: blurRadius))
+        }
+        .animation(contentFade, value: bubble.activity)
+        .blur(radius: isBubbleShown ? 0 : blurRadius)
+        .animation(IslandChrome.focus, value: isBubbleShown)
+        .opacity(isBubbleShown ? 1 : 0)
+        .animation(contentFade, value: isBubbleShown)
     }
 
     private func content(_ layout: IslandLayout) -> some View {
@@ -72,6 +116,7 @@ struct IslandView: View, Equatable {
                 .transition(BlurFade(radius: blurRadius))
         }
         .environment(\.isBesideNotch, layout.hasHousing)
+        .environment(\.hasBubble, isBubbleShown)
         .animation(contentFade, value: compact.activity)
         .modifier(ContentVisibility(isShown: isCompactShown, layout: layout, fade: contentFade,
                                     blurRadius: blurRadius))
@@ -115,6 +160,22 @@ extension EnvironmentValues {
     /// Whether compact content has a camera housing between its two sides. A
     /// floating pill is lower and has no gap to leave.
     @Entry var isBesideNotch = true
+
+    /// Whether a second activity has taken the island's right side.
+    @Entry var hasBubble = false
+}
+
+/// For the right side of compact content, which makes room for the bubble.
+struct YieldsToBubble: ViewModifier {
+    @Environment(\.hasBubble) private var hasBubble
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .blur(radius: hasBubble && !reduceMotion ? IslandChrome.blurRadius : 0)
+            .opacity(hasBubble ? 0 : 1)
+            .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: hasBubble)
+    }
 }
 
 /// For content that replaces other content in the same place, as on the iPhone.
@@ -153,27 +214,31 @@ private struct ContentVisibility: ViewModifier {
 private struct NotchedSurface<Content: View, Switcher: View>: View, Animatable {
     var bodyWidth: CGFloat
     var bodyHeight: CGFloat
+    var shift: CGFloat
     let topInset: CGFloat
     let housingWidth: CGFloat
     let content: Content
     let switcher: Switcher
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(bodyWidth, bodyHeight) }
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(bodyWidth, bodyHeight), shift) }
         set {
-            bodyWidth = newValue.first
-            bodyHeight = newValue.second
+            bodyWidth = newValue.first.first
+            bodyHeight = newValue.first.second
+            shift = newValue.second
         }
     }
 
     var body: some View {
         let shape = IslandShape(shoulder: IslandChrome.shoulder, topInset: topInset, housingWidth: housingWidth)
         shape.fill(.black)
-            .overlay(alignment: .top) { content }
+            // The content keeps its place on the screen.
+            .overlay(alignment: .top) { content.offset(x: -shift) }
             .overlay(alignment: .bottom) { switcher }
             .clipShape(shape)
             .frame(width: max(0, bodyWidth) + 2 * IslandChrome.shoulder,
                    height: topInset + max(0, bodyHeight))
+            .offset(x: shift)
             // This view already supplies the interpolated geometry. Its frame
             // and clip must use it directly, without starting more animations.
             .transaction { $0.animation = nil }

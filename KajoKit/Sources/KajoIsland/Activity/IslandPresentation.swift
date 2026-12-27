@@ -57,6 +57,10 @@ public struct IslandPresentation: Equatable, Sendable {
     private var expandable: [ActivityID: ExpandedContent] = [:]
     private var waiting: [ActivityID: WaitingAlert] = [:]
 
+    /// The ongoing activity the user picked over their usual order. Kept only while
+    /// it lasts, or one click would quietly overrule Settings from then on.
+    private var chosen: ActivityID?
+
     private var transitionDeadline: Date?
     private var isHovered = false
     private var pausedAt: Date?
@@ -137,6 +141,7 @@ extension IslandPresentation {
     public mutating func setOngoing(_ value: OngoingContent?, for id: ActivityID, now: Date) {
         advance(to: now)
         ongoing[id] = value
+        if value == nil, chosen == id { chosen = nil }
         refreshOngoing(now: now)
     }
 
@@ -154,6 +159,8 @@ extension IslandPresentation {
 
     public mutating func apply(_ settings: ActivitySettings, now: Date) {
         advance(to: now)
+        // A new order is a newer choice than the one made by clicking.
+        if settings.order != self.settings.order || chosen.map(settings.isEnabled) == false { chosen = nil }
         self.settings = settings
         waiting = waiting.filter { settings.isEnabled($0.key) }
         if let (id, _) = shownAlert, !settings.isEnabled(id) { endAlert(now: now) }
@@ -170,6 +177,22 @@ extension IslandPresentation {
         isHovered = hovered
         guard shownAlert != nil else { return }
         if hovered { pausedAt = now } else { resume(now: now) }
+    }
+
+    /// The second ongoing activity, in a bubble of its own. Only while the island has
+    /// settled on the first, so it separates from a finished island and merges back
+    /// before an alert or an open view needs the room.
+    public var bubble: ActivityID? {
+        guard phase == .compact, case .ongoing(let main, _) = content else { return nil }
+        return rankedOngoing.first { $0 != main }
+    }
+
+    /// Swaps the bubble's activity with the one in the island.
+    public mutating func selectBubble(_ id: ActivityID, now: Date) {
+        advance(to: now)
+        guard bubble == id else { return }
+        chosen = id
+        refreshOngoing(now: now)
     }
 
     /// What hovering opens. Nil when the content on screen has no expanded view,
@@ -432,10 +455,15 @@ private extension IslandPresentation {
         nextWaiting(at: now).flatMap { $0.alert.urgency == .urgent ? $0 : nil }
     }
 
+    var rankedOngoing: [ActivityID] {
+        ongoing.filter { settings.isEnabled($0.key) }.sorted { a, b in
+            if a.key == chosen || b.key == chosen { return a.key == chosen }
+            return isBefore(a.key, a.value.startedAt, b.key, b.value.startedAt)
+        }.map(\.key)
+    }
+
     var bestOngoing: Content? {
-        ongoing.filter { settings.isEnabled($0.key) }.min {
-            isBefore($0.key, $0.value.startedAt, $1.key, $1.value.startedAt)
-        }.map { .ongoing($0.key, $0.value) }
+        rankedOngoing.first.flatMap { id in ongoing[id].map { .ongoing(id, $0) } }
     }
 
     mutating func refreshOngoing(now: Date) {

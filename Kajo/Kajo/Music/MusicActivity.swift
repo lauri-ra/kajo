@@ -46,6 +46,8 @@ final class MusicActivity: IslandActivity {
 
     func compactView(for content: IslandPresentation.Content) -> AnyView { AnyView(MusicCompactView(music: lastShown)) }
 
+    func bubbleView() -> AnyView { AnyView(MusicBubbleView(music: lastShown)) }
+
     func expandedView() -> AnyView {
         AnyView(MusicExpandedView(music: lastShown, press: { [weak self] in
             switch $0 {

@@ -22,6 +22,11 @@ final class IslandController {
     private var lastContent: IslandPresentation.Content?
     private var lastExpanded: ActivityID?
     private var lastSwitcher = IslandSwitcher()
+    private var lastBubble: ActivityID?
+
+    /// The bubble while it takes clicks, in the panel's coordinates.
+    private var bubbleRegion: CGRect?
+    private var isBubbleHovered = false
 
     /// Everywhere the open island has been since it opened. Switching to a
     /// shorter activity must not leave the pointer outside and close it.
@@ -45,7 +50,11 @@ final class IslandController {
             hover?.reset()
             change { $0.close(now: $1) }
         })
-        hover?.onSample = { [weak self] in self?.updateClickThrough() }
+        hover?.onSample = { [weak self] in
+            guard let self else { return }
+            updateClickThrough()
+            if isPointerOnBubble != isBubbleHovered { draw(now: .now) }
+        }
         swipe = SwipeMonitor(isActive: { [weak self] event in
             guard let self else { return false }
             return presentation.phase == .expanded && event.window === panel && hover?.isPointerInside == true
@@ -179,6 +188,7 @@ private extension IslandController {
         guard let metrics else {
             panel?.orderOut(nil)
             container.interactiveRects = []
+            bubbleRegion = nil
             hover?.updateRegions([], body: nil, usesEdgeRecovery: false)
             return
         }
@@ -196,11 +206,15 @@ private extension IslandController {
             compact: presentation.content?.layout,
             expandedSize: presentation.expansion?.content.size ?? .zero,
             showsSwitcher: lastSwitcher.isShown,
-            maxExpandedWidth: activities.map(\.expandedWidth).max() ?? 0
+            maxExpandedWidth: activities.map(\.expandedWidth).max() ?? 0,
+            hasBubble: presentation.bubble != nil
         )
+        if let bubble = presentation.bubble { lastBubble = bubble }
+        bubbleRegion = layout.bubbleClickRegion
         let panel = existingPanel(framedTo: metrics.frame)
         container.frame = CGRect(origin: .zero, size: metrics.frame.size)
         if island.frame != layout.stage { island.frame = layout.stage }
+        isBubbleHovered = isPointerOnBubble
         let view = IslandView(
             layout: layout,
             isExpanded: presentation.phase == .expanded,
@@ -210,11 +224,14 @@ private extension IslandController {
             compactFrame: lastContent.map { IslandLayout.compactFrame(of: $0.layout, on: metrics) } ?? .zero,
             expanded: expandedSlot,
             isSwitching: isSwitching,
-            switcher: lastSwitcher
+            switcher: lastSwitcher,
+            bubble: bubbleSlot,
+            isBubbleShown: presentation.bubble != nil,
+            isBubbleHovered: isBubbleHovered
         )
         if island.rootView != view { island.rootView = view }
 
-        container.interactiveRects = layout.clickRegion.map { [$0] } ?? []
+        container.interactiveRects = [layout.clickRegion, layout.bubbleClickRegion].compactMap { $0 }
         updateClickThrough()
         reach = presentation.phase == .expanded ? layout.hoverBody.map { $0.union(reach ?? $0) } : nil
         hover?.updateRegions(layout.hoverRegions + (reach.map { [$0] } ?? []), body: layout.hoverBody,
@@ -232,6 +249,23 @@ private extension IslandController {
         let accepts = !container.interactiveRects.isEmpty
             && (hover?.isPressing == true || container.interactiveRects.contains { $0.contains(point) })
         if panel.ignoresMouseEvents == accepts { panel.ignoresMouseEvents = !accepts }
+    }
+
+    var isPointerOnBubble: Bool {
+        guard let panel, let bubbleRegion else { return false }
+        return bubbleRegion.contains(panel.convertPoint(fromScreen: NSEvent.mouseLocation))
+    }
+
+    var bubbleSlot: IslandSlot {
+        guard let id = lastBubble, let activity = activity(id) else { return IslandSlot() }
+        let view = BubbleButton(title: activity.title, content: activity.bubbleView()) { [weak self] in
+            guard let self else { return }
+            change { $0.selectBubble(id, now: $1) }
+            // The island may now be wider and reach under the pointer. It must not
+            // open until the pointer has left and come back.
+            hover?.reset()
+        }
+        return IslandSlot(activity: id, revision: activity.revision, view: AnyView(view))
     }
 
     var compactSlot: IslandSlot {

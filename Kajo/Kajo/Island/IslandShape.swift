@@ -37,7 +37,7 @@ struct IslandShape: Shape {
     /// housing does, so the corners round by how far the sides stick out.
     var housingWidth: CGFloat = 0
 
-    static let maxBottomRadius: CGFloat = 28
+    static let maxBottomRadius = IslandLayout.cardRadius
     static let maxSideRadius: CGFloat = 10
 
     func path(in rect: CGRect) -> Path {

@@ -33,13 +33,15 @@ struct MusicCompactView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isBesideNotch) private var isBesideNotch
+    @Environment(\.hasBubble) private var hasBubble
 
     var body: some View {
         HStack {
             ArtworkView(image: music.artwork, isGoingBack: music.isGoingBack, size: 20, radius: 5)
             Spacer()
-            WaveformView(isPlaying: music.isPlaying, isMoving: !music.isOpen && !reduceMotion, tint: music.tint, height: 13,
-                         framesPerSecond: 12)
+            WaveformView(isPlaying: music.isPlaying, isMoving: !music.isOpen && !hasBubble && !reduceMotion,
+                         tint: music.tint, height: 13, framesPerSecond: 12)
+                .modifier(YieldsToBubble())
         }
         .padding(.horizontal, isBesideNotch ? 12 : 9)
         .accessibilityElement()
