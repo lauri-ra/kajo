@@ -84,3 +84,11 @@ public struct Playhead: Equatable, Sendable {
         return min(elapsed, duration ?? .infinity)
     }
 }
+
+extension Track {
+    /// Whether two sources mean the same song. Apple Music and macOS do not always agree
+    /// on who made it or what the album is called.
+    public func isSameSong(as other: Track) -> Bool {
+        title == other.title && (artist == other.artist || (!album.isEmpty && album == other.album))
+    }
+}

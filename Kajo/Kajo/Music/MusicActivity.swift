@@ -13,8 +13,10 @@ final class MusicActivity: IslandActivity {
     let expandedWidth = MusicMetrics.width
     private(set) var revision = 0
 
-    private let appleMusic: any Player = MusicPlayer()
-    private let otherApp: any Player = OtherPlayer()
+    private let appleMusic = MusicPlayer()
+    private let otherApp = OtherPlayer()
+
+    private var players: [any Player] { [appleMusic, otherApp] }
 
     /// The one on the island, which the buttons control.
     private var player: any Player {
@@ -31,13 +33,14 @@ final class MusicActivity: IslandActivity {
 
     func start(on island: IslandController) {
         self.island = island
-        for player in [appleMusic, otherApp] { player.onChange = { [weak self] in self?.refresh() } }
+        for player in players { player.onChange = { [weak self] in self?.refresh() } }
+        otherApp.onAppleMusicArtwork = { [appleMusic] track, image in appleMusic.offer(image, for: track) }
     }
 
     /// Nothing is asked of Apple Music, and so no permission, while switched off.
     /// Nor does the helper process for other apps run.
     func enabledDidChange(_ isEnabled: Bool) {
-        for player in [appleMusic, otherApp] { if isEnabled { player.start() } else { player.stop() } }
+        for player in players { if isEnabled { player.start() } else { player.stop() } }
     }
 
     func compactView(for content: IslandPresentation.Content) -> AnyView { AnyView(MusicCompactView(music: lastShown)) }

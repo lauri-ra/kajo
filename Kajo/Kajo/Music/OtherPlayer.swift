@@ -12,6 +12,11 @@ final class OtherPlayer: Player {
     let isDenied = false
     var onChange: (() -> Void)?
 
+    /// Called with covers macOS has for Apple Music, which gives scripts none for streamed songs.
+    var onAppleMusicArtwork: ((Track, CGImage) -> Void)?
+
+    /// Of the track the artwork came with.
+    private var artworkAlbum: String?
     private var app: String?
     private var isStarted = false
     private var reporter: Reporter?
@@ -70,12 +75,20 @@ final class OtherPlayer: Player {
 
     private func receive(_ line: Data) {
         guard isStarted, let report = SystemPlayback.read(line) else { return }
+        let track = report.playback?.nowPlaying?.track
         if let data = report.artwork {
-            artwork = CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+            let image = CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+            if image?.looksLike(artwork) != true { artwork = image }
+            artworkAlbum = track?.album
         }
         pendingStop?.cancel()
         // Apple Music is followed by `MusicPlayer`.
-        if report.playback?.app == Self.appleMusic { clear(); return }
+        if report.playback?.app == Self.appleMusic {
+            // Right after a track change the artwork can still be the old one.
+            if let track, let artwork, track.album == artworkAlbum { onAppleMusicArtwork?(track, artwork) }
+            clear()
+            return
+        }
         if let playback = report.playback, let next = playback.nowPlaying {
             app = playback.app
             session.receive(next, now: .now)

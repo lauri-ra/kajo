@@ -33,3 +33,12 @@ extension NSWorkspace {
         return true
     }
 }
+
+extension CGImage {
+    /// The same cover is often read again after a skip. Showing the copy would fade
+    /// between two equal pictures.
+    func looksLike(_ other: CGImage?) -> Bool {
+        guard let other, width == other.width, height == other.height else { return false }
+        return self === other || dataProvider?.data == other.dataProvider?.data
+    }
+}

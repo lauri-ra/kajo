@@ -9,6 +9,9 @@ final class MusicPlayer: NSObject, Player {
     private(set) var session = MusicSession()
     private(set) var artwork: CGImage?
 
+    /// From macOS, and possibly for a track Music has not announced yet.
+    private var systemArtwork: (track: Track, image: CGImage)?
+
     /// The user has not allowed Kajo to control Apple Music. Titles still work,
     /// since broadcasts need no permission.
     private(set) var isDenied = false
@@ -38,6 +41,24 @@ final class MusicPlayer: NSObject, Player {
         DistributedNotificationCenter.default().removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         receive(nil)
+    }
+
+    func offer(_ image: CGImage, for track: Track) {
+        systemArtwork = (track, image)
+        if useSystemArtwork() { onChange?() }
+    }
+
+    /// Returns whether it filled a gap.
+    @discardableResult
+    private func useSystemArtwork() -> Bool {
+        guard artwork == nil, isSystemArtworkCurrent else { return false }
+        artwork = systemArtwork?.image
+        return true
+    }
+
+    private var isSystemArtworkCurrent: Bool {
+        guard let systemArtwork, let track = session.nowPlaying?.track else { return false }
+        return systemArtwork.track.isSameSong(as: track)
     }
 
     func ask() {
@@ -108,7 +129,11 @@ final class MusicPlayer: NSObject, Player {
         switch answer {
         case .answered(let nowPlaying, let image):
             isDenied = false
-            if session.receiveAnswer(nowPlaying, askedAt: changes, now: .now), let image { artwork = image }
+            // The two sources shrink the same cover differently, so changing from one to
+            // the other would turn it over for nothing.
+            if session.receiveAnswer(nowPlaying, askedAt: changes, now: .now), let image,
+               !image.looksLike(artwork), artwork == nil || !isSystemArtworkCurrent { artwork = image }
+            useSystemArtwork()
         case .denied:
             isDenied = true
         case .failed:
@@ -125,6 +150,7 @@ final class MusicPlayer: NSObject, Player {
             // Tracks from one album nearly always share artwork, so keeping it
             // avoids a flash of the placeholder.
             if next == nil || next?.track.album != album || album?.isEmpty == true { artwork = nil }
+            useSystemArtwork()
             if next != nil { ask() }
         }
         onChange?()
