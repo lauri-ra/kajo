@@ -12,8 +12,12 @@ final class ControlKeyTap: LevelKeys {
     var onPress: (ControlKey, Bool) -> Bool = { _, _ in false }
     let passesOnUnhandledKeys = true
 
-    /// Handled keys still down, whose release must not reach macOS either.
-    private var held: Set<ControlKey> = []
+    /// Called once a handled key is let go, with whether Shift alone was held.
+    var onRelease: ((ControlKey, _ withShift: Bool) -> Void)?
+
+    /// Handled keys still down, whose release must not reach macOS either, and
+    /// whether Shift alone was held with them.
+    private var held: [ControlKey: Bool] = [:]
     private var port: CFMachPort?
     private var source: CFRunLoopSource?
 
@@ -57,7 +61,7 @@ final class ControlKeyTap: LevelKeys {
         if let port { CFMachPortInvalidate(port) }
         source = nil
         port = nil
-        held = []
+        held = [:]
     }
 
     private func receive(_ type: CGEventType, _ event: ControlKeyEvent?, _ modifiers: NSEvent.ModifierFlags) -> Bool {
@@ -67,14 +71,22 @@ final class ControlKeyTap: LevelKeys {
             return false
         }
         guard let event, keys.contains(event.key) else { return false }
-        guard event.isDown else { return held.remove(event.key) != nil }
+        guard event.isDown else {
+            guard let withShift = held.removeValue(forKey: event.key) else { return false }
+            // Later, because macOS switches off a tap that takes long to answer.
+            if let onRelease { DispatchQueue.main.async { onRelease(event.key, withShift) } }
+            return true
+        }
         // Holding the mute key would otherwise flip it back and forth.
-        if event.key == .mute, event.isRepeat { return held.contains(.mute) }
-        // Shift and Option together mean small steps. Other combinations have
-        // meanings of their own, such as opening the matching settings.
+        if event.key == .mute, event.isRepeat { return held[.mute] != nil }
+        // Shift and Option together mean small steps, and Shift with a volume key is
+        // about its sound. Other combinations have meanings of their own, such as
+        // opening the matching settings.
         let extra = modifiers.intersection([.shift, .option, .control, .command])
-        let isHandled = (extra.isEmpty || extra == [.shift, .option]) && onPress(event.key, !extra.isEmpty)
-        if isHandled { held.insert(event.key) } else { held.remove(event.key) }
+        let isFine = extra == [.shift, .option]
+        let withShift = extra == .shift && [.volumeUp, .volumeDown].contains(event.key)
+        let isHandled = (extra.isEmpty || isFine || withShift) && onPress(event.key, isFine)
+        held[event.key] = isHandled ? withShift : nil
         return isHandled
     }
 }

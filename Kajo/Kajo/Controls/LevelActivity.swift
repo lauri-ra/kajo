@@ -47,9 +47,14 @@ final class LevelActivity: IslandActivity {
     }
 
     static func volume() -> LevelActivity {
-        LevelActivity(id: "volume", title: "Volume", symbolName: "speaker.wave.2.fill",
+        let keys = ControlKeyTap(keys: [.volumeUp, .volumeDown, .mute])
+        // Once per press, however long the key is held.
+        keys.onRelease = { key, withShift in
+            if key != .mute { VolumeSound.play(isFlipped: withShift) }
+        }
+        return LevelActivity(id: "volume", title: "Volume", symbolName: "speaker.wave.2.fill",
                       permission: "Needs the Accessibility permission.",
-                      sources: [ControlKeyTap(keys: [.volumeUp, .volumeDown, .mute])], idle: .volume(0)) { key, isFine in
+                      sources: [keys], idle: .volume(0)) { key, isFine in
             guard let device = OutputDevice.current, let old = device.volume,
                   let next = old.pressing(key, isFine: isFine), device.apply(next, from: old) else { return nil }
             return .volume(next.audible, device: device.symbolName, limit: LevelLimit(pressing: key, at: old.audible))
