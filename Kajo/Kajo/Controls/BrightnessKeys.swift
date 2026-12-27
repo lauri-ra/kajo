@@ -2,9 +2,10 @@ import AppKit
 import Carbon.HIToolbox
 import KajoControls
 
-/// Receives the brightness keys. Apple keyboards send these like ordinary typing,
-/// so `ControlKeyTap` would have to see everything typed to catch them. Asking for
-/// them as global shortcuts gets these two alone, and needs no permission.
+/// Receives the brightness keys of keyboards that send them like ordinary typing, as
+/// the Magic Keyboard does. `ControlKeyTap` would have to see everything typed to catch
+/// those. Asking for them as global shortcuts gets these two alone, and needs no
+/// permission. A MacBook's own keyboard sends special keys, which the tap receives.
 final class BrightnessKeys: LevelKeys {
     var onPress: (ControlKey, Bool) -> Bool = { _, _ in false }
 

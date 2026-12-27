@@ -53,8 +53,9 @@ xcodebuild -project Kajo/Kajo.xcodeproj -scheme Kajo -configuration Debug -deriv
 
 - **Apple Music**: macOS asks for permission to control Music the first time. If you said no,
   allow it in System Settings > Privacy & Security > Automation.
-- **Volume**: allow Kajo in System Settings > Privacy & Security > Accessibility, so that
-  it can take over the volume keys. Brightness needs no permission.
+- **Volume and brightness**: allow Kajo in System Settings > Privacy & Security >
+  Accessibility, so that it can take over the keys. Brightness on a Magic Keyboard works
+  without it.
 - **Coding agents**: open Settings > Agents in Kajo and choose **Install hooks** for each
   agent you use. Restart sessions that were already open. Codex also needs you to trust
   the hooks: type `/hooks` in Codex and approve Kajo's.

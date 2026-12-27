@@ -19,7 +19,9 @@ final class LevelActivity: IslandActivity {
     @ObservationIgnored private(set) var revision = 0
     @ObservationIgnored private weak var island: IslandController?
     @ObservationIgnored private var isEnabled = false
-    @ObservationIgnored private let keys: any LevelKeys
+
+    /// Every way a keyboard may send these keys. Each works without the others.
+    @ObservationIgnored private let sources: [any LevelKeys]
 
     /// Changes the level. Nil if it could not.
     @ObservationIgnored private let change: (ControlKey, _ isFine: Bool) -> LevelDisplay?
@@ -29,22 +31,25 @@ final class LevelActivity: IslandActivity {
         didSet { if lastShown != oldValue { revision += 1 } }
     }
 
-    private init(id: String, title: String, symbolName: String, permission: String? = nil, keys: any LevelKeys, idle: LevelDisplay,
+    private init(id: String, title: String, symbolName: String, permission: String, sources: [any LevelKeys], idle: LevelDisplay,
                  change: @escaping (ControlKey, _ isFine: Bool) -> LevelDisplay?) {
         self.id = ActivityID(rawValue: id)
         self.title = title
         self.symbolName = symbolName
         self.permission = permission
-        self.keys = keys
+        self.sources = sources
         self.change = change
         lastShown = idle
-        keys.onPress = { [weak self] in self?.press($0, isFine: $1) ?? false }
+        for source in sources {
+            let passesOn = source.passesOnUnhandledKeys
+            source.onPress = { [weak self] in self?.press($0, isFine: $1, passesOnUnhandled: passesOn) ?? false }
+        }
     }
 
     static func volume() -> LevelActivity {
         LevelActivity(id: "volume", title: "Volume", symbolName: "speaker.wave.2.fill",
                       permission: "Needs the Accessibility permission.",
-                      keys: ControlKeyTap(keys: [.volumeUp, .volumeDown, .mute]), idle: .volume(0)) { key, isFine in
+                      sources: [ControlKeyTap(keys: [.volumeUp, .volumeDown, .mute])], idle: .volume(0)) { key, isFine in
             guard let device = OutputDevice.current, let old = device.volume,
                   let next = old.pressing(key, isFine: isFine), device.apply(next, from: old) else { return nil }
             return .volume(next.audible)
@@ -53,7 +58,9 @@ final class LevelActivity: IslandActivity {
 
     static func brightness() -> LevelActivity {
         LevelActivity(id: "brightness", title: "Brightness", symbolName: "sun.max.fill",
-                      keys: BrightnessKeys(), idle: .brightness(0)) { key, isFine in
+                      permission: "A MacBook’s own keyboard needs the Accessibility permission.",
+                      sources: [BrightnessKeys(), ControlKeyTap(keys: [.brightnessUp, .brightnessDown])],
+                      idle: .brightness(0)) { key, isFine in
             DisplayBrightness.nearest?.press(key, isFine: isFine).map { .brightness($0) }
         }
     }
@@ -79,23 +86,25 @@ final class LevelActivity: IslandActivity {
         followPermission()
     }
 
-    func askForPermission() { keys.askForPermission() }
+    func askForPermission() { sources.first { $0.missingPermission != nil }?.askForPermission() }
 
     func compactView(for content: IslandPresentation.Content) -> AnyView { AnyView(LevelCompactView(level: lastShown)) }
     func expandedView() -> AnyView { AnyView(EmptyView()) }
     func expandedViewDidChange(isOpen: Bool, now: Date) {}
 
     private func followPermission() {
-        missingPermission = keys.missingPermission
-        if isEnabled, missingPermission == nil { keys.start() } else { keys.stop() }
+        missingPermission = sources.lazy.compactMap(\.missingPermission).first
+        for source in sources {
+            if isEnabled, source.missingPermission == nil { source.start() } else { source.stop() }
+        }
     }
 
-    private func press(_ key: ControlKey, isFine: Bool) -> Bool {
+    private func press(_ key: ControlKey, isFine: Bool, passesOnUnhandled: Bool) -> Bool {
         guard let island else { return false }
         // With no room to show the change, macOS does it if it can still get the key.
         // If not, a change that is not shown beats a dead key.
         let canShow = island.canShowAlerts
-        guard canShow || !keys.passesOnUnhandledKeys, let next = change(key, isFine) else { return false }
+        guard canShow || !passesOnUnhandled, let next = change(key, isFine) else { return false }
         lastShown = next
         guard canShow else { return true }
         let now = Date.now

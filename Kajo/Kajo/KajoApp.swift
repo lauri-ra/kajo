@@ -18,6 +18,15 @@ import SwiftUI
 /// without being created again on every redraw.
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
+    /// For trying things by hand, so only debug builds show it unasked. In others, before opening Kajo:
+    /// `defaults write com.lauri-ra.Kajo showsSimulator -bool true`
+    let showsSimulator = UserDefaults.standard.object(forKey: "showsSimulator") as? Bool ?? AppDelegate.isDebugBuild
+    #if DEBUG
+    private static let isDebugBuild = true
+    #else
+    private static let isDebugBuild = false
+    #endif
+
     let store = AttentionStore()
     let settings = NotificationSettings()
     let agentHooks = [AgentHooks(.claudeCode), AgentHooks(.codex), AgentHooks(.gemini), AgentHooks(.antigravity)]
@@ -33,8 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let volume = LevelActivity.volume()
     let brightness = LevelActivity.brightness()
     let demo = DemoActivity()
-    private lazy var activities: [any IslandActivity] = [agents, music, battery, headphones, focus, volume,
-                                                              brightness, demo]
+    private lazy var activities: [any IslandActivity] = [agents, music, battery, headphones, focus, volume, brightness]
+        + (showsSimulator ? [demo] : [])
     private(set) lazy var activityPreferences = ActivityPreferences(activities: activities)
     private(set) lazy var island = IslandController(displays: displays, activities: activities,
                                                     preferences: activityPreferences)
@@ -104,15 +113,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct KajoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
-    /// For trying things by hand, so only debug builds show it unasked. In others:
-    /// `defaults write com.lauri-ra.Kajo showsSimulator -bool true`
-    @AppStorage("showsSimulator") private var showsSimulator = isDebugBuild
-    #if DEBUG
-    private static let isDebugBuild = true
-    #else
-    private static let isDebugBuild = false
-    #endif
-
     // LSUIElement is YES, so there is no Dock icon and no app menu — hence no
     // free Cmd+Q, and the menu below has to provide it. Settings opens only on
     // demand; the island itself is an NSPanel owned by the delegate.
@@ -137,7 +137,7 @@ struct KajoApp: App {
                 .keyboardShortcut(",")
             Button("Welcome to Kajo…") { delegate.showWelcome() }
 
-            if showsSimulator {
+            if delegate.showsSimulator {
                 Menu("Simulator") {
                     Toggle("Show ongoing demo activity",
                            isOn: Binding { delegate.demo.isRunning } set: { delegate.demo.setRunning($0) })
