@@ -27,6 +27,7 @@ final class MusicActivity: IslandActivity {
     }
     private weak var island: IslandController?
     private var hide: Task<Void, Never>?
+    private var wentBackAt: Date?
 
     /// Kept after the music stops, so there is something to fade out.
     private var lastShown = MusicDisplay()
@@ -49,8 +50,12 @@ final class MusicActivity: IslandActivity {
         AnyView(MusicExpandedView(music: lastShown, press: { [weak self] in
             switch $0 {
             case .playPause: self?.player.playPause()
-            case .previous: self?.player.skip(.previous)
-            case .next: self?.player.skip(.next)
+            case .previous:
+                self?.wentBackAt = .now
+                self?.player.skip(.previous)
+            case .next:
+                self?.wentBackAt = nil
+                self?.player.skip(.next)
             }
         }, seek: { [weak self] in self?.player.seek(to: $0) }, openPlayer: { [weak self] in
             guard let self, player.open() else { return }
@@ -75,8 +80,15 @@ final class MusicActivity: IslandActivity {
         var next = lastShown
         next.isPlaying = session.nowPlaying?.isPlaying ?? false
         if let playing = session.nowPlaying {
+            if next.track != playing.track {
+                // Going back can also just restart the track, which must not count later.
+                next.isGoingBack = wentBackAt.map { now.timeIntervalSince($0) < 5 } ?? false
+            }
             next.track = playing.track
-            next.artwork = player.artwork
+            if next.artwork !== player.artwork {
+                next.artwork = player.artwork
+                next.tint = player.artwork.flatMap { ArtworkTint(of: $0) }
+            }
             next.isDenied = player.isDenied
             next.playhead = session.playhead
         }
@@ -96,5 +108,22 @@ final class MusicActivity: IslandActivity {
             try? await Task.sleep(for: .seconds(deadline.timeIntervalSince(now)))
             if !Task.isCancelled { self?.refresh() }
         }
+    }
+}
+
+extension ArtworkTint {
+    init?(of image: CGImage) {
+        let side = 24
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let isDrawn = pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                          bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard isDrawn else { return nil }
+        self.init(rgbx: pixels)
     }
 }

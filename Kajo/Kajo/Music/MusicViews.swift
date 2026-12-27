@@ -6,6 +6,10 @@ struct MusicDisplay: Equatable {
     var track = Track(title: "")
     var isPlaying = false
     var artwork: CGImage?
+    /// Taken from the artwork. Nil if it has no colour of its own.
+    var tint: ArtworkTint?
+    /// The last change went to the previous track, so the cover turns the other way.
+    var isGoingBack = false
     var isDenied = false
     var playhead = Playhead()
 
@@ -32,9 +36,9 @@ struct MusicCompactView: View {
 
     var body: some View {
         HStack {
-            ArtworkView(image: music.artwork, size: 20, radius: 5)
+            ArtworkView(image: music.artwork, isGoingBack: music.isGoingBack, size: 20, radius: 5)
             Spacer()
-            WaveformView(isPlaying: music.isPlaying, isMoving: !music.isOpen && !reduceMotion, height: 13,
+            WaveformView(isPlaying: music.isPlaying, isMoving: !music.isOpen && !reduceMotion, tint: music.tint, height: 13,
                          framesPerSecond: 12)
         }
         .padding(.horizontal, isBesideNotch ? 12 : 9)
@@ -59,8 +63,8 @@ struct MusicExpandedView: View {
                 Button(action: openPlayer) { trackInfo }
                     .buttonStyle(DimmingButtonStyle())
                     .accessibilityHint("Opens the player")
-                WaveformView(isPlaying: music.isPlaying && !isScrubbing, isMoving: music.isOpen && !reduceMotion, height: 14,
-                             framesPerSecond: 30)
+                WaveformView(isPlaying: music.isPlaying && !isScrubbing, isMoving: music.isOpen && !reduceMotion,
+                             tint: music.tint, height: 14, framesPerSecond: 30)
                     .padding(.trailing, 4)
             }
             .frame(height: 52)
@@ -90,22 +94,24 @@ struct MusicExpandedView: View {
 
     private var trackInfo: some View {
         HStack(spacing: 14) {
-            ArtworkView(image: music.artwork, size: 52, radius: 11)
+            ArtworkView(image: music.artwork, isGoingBack: music.isGoingBack, size: 52, radius: 11)
                 .overlay { Color.black.opacity(music.isPlaying ? 0 : 0.4) }
                 .scaleEffect(music.isPlaying || reduceMotion ? 1 : 0.85)
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: music.isPlaying)
             VStack(alignment: .leading, spacing: 1) {
-                Text(music.track.title.isEmpty ? "Unknown track" : music.track.title)
-                    .fontWeight(.semibold).foregroundStyle(.white)
-                Text(music.track.artist).foregroundStyle(MusicMetrics.gray)
+                ScrollingText(text: title, weight: .semibold, color: .white, isMoving: music.isOpen && !reduceMotion)
+                ScrollingText(text: music.track.artist, weight: .regular, color: .white.withAlphaComponent(0.55),
+                              isMoving: music.isOpen && !reduceMotion)
             }
-            .font(.system(size: 13))
-            .lineLimit(1)
             Spacer(minLength: 0)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(music.track.artist)")
         // The empty space after a short title belongs to it too.
         .contentShape(.rect)
     }
+
+    private var title: String { music.track.title.isEmpty ? "Unknown track" : music.track.title }
 
     /// Without permission the buttons could do nothing.
     private var permissionNote: some View {
@@ -211,24 +217,5 @@ private struct PlayheadSchedule: TimelineSchedule {
         guard isMoving else { return AnyIterator(CollectionOfOne(startDate).makeIterator()) }
         let trackStart = playhead.date.addingTimeInterval(-playhead.position)
         return AnyIterator(PeriodicTimelineSchedule(from: trackStart, by: 1).entries(from: startDate, mode: mode).makeIterator())
-    }
-}
-
-private struct ArtworkView: View {
-    let image: CGImage?
-    let size: CGFloat
-    let radius: CGFloat
-
-    var body: some View {
-        ZStack {
-            if let image {
-                Image(decorative: image, scale: 1).resizable().scaledToFill()
-            } else {
-                Rectangle().fill(.white.opacity(0.15))
-                Image(systemName: "music.note").font(.system(size: size * 0.45)).foregroundStyle(.white.opacity(0.6))
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(.rect(cornerRadius: radius, style: .continuous))
     }
 }

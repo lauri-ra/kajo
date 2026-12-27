@@ -156,8 +156,10 @@ struct WelcomeIsland: View {
 
     private var music: MusicDisplay {
         MusicDisplay(track: Track(title: "Sunday Ferry", artist: "Lighthouse Keepers"), isPlaying: isPlaying,
-                     artwork: Self.artwork, playhead: playhead, isOpen: phase == .expanded)
+                     artwork: Self.artwork, tint: Self.tint, playhead: playhead, isOpen: phase == .expanded)
     }
+
+    private static let tint = artwork.flatMap { ArtworkTint(of: $0) }
 
     /// The made-up cover from the web page: a ferry in front of a low sun.
     private static let artwork: CGImage? = {

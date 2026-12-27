@@ -1,4 +1,5 @@
 import AppKit
+import KajoMusic
 import SwiftUI
 
 /// Bars that move while music plays and settle into dots when it pauses. They
@@ -9,6 +10,8 @@ import SwiftUI
 struct WaveformView: NSViewRepresentable {
     let isPlaying: Bool
     let isMoving: Bool
+    /// Grey without one.
+    let tint: ArtworkTint?
     let height: CGFloat
     /// The screen is composited again for every frame, so the cost grows with this.
     let framesPerSecond: Float
@@ -16,6 +19,7 @@ struct WaveformView: NSViewRepresentable {
     func makeNSView(context: Context) -> WaveformBarsView { WaveformBarsView(height: height, framesPerSecond: framesPerSecond) }
 
     func updateNSView(_ view: WaveformBarsView, context: Context) {
+        view.color(tint)
         view.show(isPlaying ? (isMoving ? .moving : .still) : .dots)
     }
 
@@ -29,10 +33,13 @@ final class WaveformBarsView: NSView {
 
     private static let resting: [CGFloat] = [0.5, 0.65, 1, 0.65, 0.65, 0.35]
 
+    private static let grey = NSColor.white.withAlphaComponent(0.55).cgColor
+
     private let height: CGFloat
     private let framesPerSecond: Float
     private let bars = WaveformBarsView.resting.map { _ in CALayer() }
     private var pose: Pose?
+    private var tint: ArtworkTint?
 
     private var barWidth: CGFloat { height * 0.15 }
     private var spacing: CGFloat { height * 0.11 }
@@ -43,7 +50,7 @@ final class WaveformBarsView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         for (index, bar) in bars.enumerated() {
-            bar.backgroundColor = NSColor.white.withAlphaComponent(0.55).cgColor
+            bar.backgroundColor = Self.grey
             bar.cornerRadius = barWidth / 2
             bar.position = CGPoint(x: barWidth / 2 + CGFloat(index) * (barWidth + spacing), y: height / 2)
             layer?.addSublayer(bar)
@@ -57,6 +64,22 @@ final class WaveformBarsView: NSView {
         NSSize(width: CGFloat(bars.count) * (barWidth + spacing) - spacing, height: height)
     }
 
+    func color(_ next: ArtworkTint?) {
+        guard next != tint else { return }
+        tint = next
+        let color = next.map { NSColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: 1).cgColor } ?? Self.grey
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for bar in bars {
+            let change = CABasicAnimation(keyPath: "backgroundColor")
+            change.fromValue = bar.presentation()?.backgroundColor ?? bar.backgroundColor
+            change.duration = 0.35
+            bar.backgroundColor = color
+            bar.add(change, forKey: "color")
+        }
+        CATransaction.commit()
+    }
+
     func show(_ next: Pose) {
         guard next != pose else { return }
         let isFirst = pose == nil
@@ -66,7 +89,8 @@ final class WaveformBarsView: NSView {
         for (index, bar) in bars.enumerated() {
             let shown = bar.presentation()?.bounds.height ?? bar.bounds.height
             let settled = next == .dots ? barWidth : height * Self.resting[index]
-            bar.removeAllAnimations()
+            bar.removeAnimation(forKey: "settle")
+            bar.removeAnimation(forKey: "dance")
             bar.bounds = CGRect(x: 0, y: 0, width: barWidth, height: settled)
             let settling = isFirst ? 0 : 0.25
             if !isFirst {
