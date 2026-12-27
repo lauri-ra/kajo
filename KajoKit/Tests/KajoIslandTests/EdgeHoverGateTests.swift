@@ -6,34 +6,34 @@ private let start = Date(timeIntervalSince1970: 1_000_000)
 
 @Suite("External edge recovery")
 struct EdgeHoverGateTests {
-    @Test func stationaryPointerRevealsLipAfterQuarterSecondThenExpandsShortlyAfter() {
+    @Test func stationaryPointerRevealsPeekAfterQuarterSecondThenExpandsShortlyAfter() {
         var gate = EdgeHoverGate()
         sample(&gate, at: 0, sensor: true)
         sample(&gate, at: 0.249, sensor: true)
         #expect(gate.stage == .hidden)
         #expect(gate.wantsSampling)
         sample(&gate, at: 0.25, sensor: true)
-        #expect(gate.stage == .lip)
+        #expect(gate.stage == .peek)
         sample(&gate, at: 0.399, sensor: true)
-        #expect(gate.stage == .lip)
+        #expect(gate.stage == .peek)
         sample(&gate, at: 0.401, sensor: true)
         #expect(gate.stage == .expanded)
     }
 
-    @Test func movingDownOntoLipKeepsTheSecondDwell() {
+    @Test func movingDownOntoPeekKeepsTheSecondDwell() {
         var gate = EdgeHoverGate()
         sample(&gate, at: 0, sensor: true)
         sample(&gate, at: 0.25, sensor: true)
-        sample(&gate, at: 0.3, lip: true)
-        #expect(gate.stage == .lip)
-        sample(&gate, at: 0.401, lip: true)
+        sample(&gate, at: 0.3, peek: true)
+        #expect(gate.stage == .peek)
+        sample(&gate, at: 0.401, peek: true)
         #expect(gate.stage == .expanded)
     }
 
-    @Test func futureLipAndTravelCorridorCannotExpandHiddenIsland() {
+    @Test func futurePeekAndTravelCorridorCannotExpandHiddenIsland() {
         var gate = EdgeHoverGate()
-        sample(&gate, at: 0, lip: true, expanded: true)
-        sample(&gate, at: 3, lip: true, expanded: true)
+        sample(&gate, at: 0, peek: true, expanded: true)
+        sample(&gate, at: 3, peek: true, expanded: true)
         #expect(gate.stage == .hidden)
         #expect(!gate.wantsSampling)
     }
@@ -48,23 +48,23 @@ struct EdgeHoverGateTests {
         sample(&gate, at: 1.24, sensor: true)
         #expect(gate.stage == .hidden)
         sample(&gate, at: 1.25, sensor: true)
-        #expect(gate.stage == .lip)
+        #expect(gate.stage == .peek)
     }
 
-    @Test func leavingLipKeepsGraceButRestartsSecondDwell() {
+    @Test func leavingPeekKeepsGraceButRestartsSecondDwell() {
         var gate = EdgeHoverGate()
         sample(&gate, at: 0, sensor: true)
         sample(&gate, at: 0.25, sensor: true)
         sample(&gate, at: 0.45)
-        #expect(gate.stage == .lip)
-        sample(&gate, at: 0.55, lip: true)
-        sample(&gate, at: 0.69, lip: true)
-        #expect(gate.stage == .lip)
-        sample(&gate, at: 0.701, lip: true)
+        #expect(gate.stage == .peek)
+        sample(&gate, at: 0.55, peek: true)
+        sample(&gate, at: 0.69, peek: true)
+        #expect(gate.stage == .peek)
+        sample(&gate, at: 0.701, peek: true)
         #expect(gate.stage == .expanded)
     }
 
-    @Test func leavingLipRetractsWithoutExpanding() {
+    @Test func leavingPeekRetractsWithoutExpanding() {
         var gate = EdgeHoverGate()
         sample(&gate, at: 0, sensor: true)
         sample(&gate, at: 0.25, sensor: true)
@@ -98,8 +98,8 @@ struct EdgeHoverGateTests {
     }
 
     private func sample(_ gate: inout EdgeHoverGate, at time: TimeInterval,
-                        sensor: Bool = false, lip: Bool = false, expanded: Bool = false) {
-        gate.update(pointerInSensor: sensor, pointerOnLip: lip, pointerInExpandedRegion: expanded,
+                        sensor: Bool = false, peek: Bool = false, expanded: Bool = false) {
+        gate.update(pointerInSensor: sensor, pointerOnPeek: peek, pointerInExpandedRegion: expanded,
                     now: start.addingTimeInterval(time))
     }
 }

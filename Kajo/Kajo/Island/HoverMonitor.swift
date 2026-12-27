@@ -15,7 +15,7 @@ final class HoverMonitor {
     private var regions: [CGRect] = []
     private var body: CGRect?
     private var sensor: CGRect = .zero
-    private var lip: CGRect = .zero
+    private var peek: CGRect = .zero
     private var usesEdgeRecovery = false
     private var waitingForEntry = false
     private var suppressedUntilLeave = false
@@ -62,7 +62,7 @@ final class HoverMonitor {
     }
 
     func updateRegions(_ regions: [CGRect], body: CGRect?, sensor: CGRect = .zero,
-                       lip: CGRect = .zero, usesEdgeRecovery: Bool) {
+                       peek: CGRect = .zero, usesEdgeRecovery: Bool) {
         if self.usesEdgeRecovery != usesEdgeRecovery {
             let wasOpen = stage == .expanded
             gate.reset()
@@ -75,7 +75,7 @@ final class HoverMonitor {
         self.regions = regions
         self.body = body
         self.sensor = sensor
-        self.lip = lip
+        self.peek = peek
         // Taken up by the next sample, since the controller is still laying out the
         // island. A pointer already resting where the island appears needs one.
         if self.isPointerInside, sampler == nil { DispatchQueue.main.async { [weak self] in self?.sample() } }
@@ -134,7 +134,7 @@ final class HoverMonitor {
         let previous = stage
         if usesEdgeRecovery {
             edgeGate.update(pointerInSensor: HoverRegion.contains(point, in: sensor),
-                            pointerOnLip: HoverRegion.contains(point, in: lip),
+                            pointerOnPeek: HoverRegion.contains(point, in: peek),
                             pointerInExpandedRegion: inside, now: .now)
         } else {
             gate.update(pointerIsInside: inside, now: .now)

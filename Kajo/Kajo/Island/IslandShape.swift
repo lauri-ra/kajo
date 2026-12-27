@@ -9,8 +9,6 @@ enum IslandChrome {
     static let durationScale = IslandMotion.durationScale
 
     static let motion: Animation = .spring(response: 0.34 * durationScale, dampingFraction: 0.82)
-    static let widthMotion: Animation = .spring(response: 0.22 * durationScale, dampingFraction: 1)
-    static let expansion: Animation = .easeInOut(duration: 0.3 * durationScale)
     static let travel: Animation = .easeInOut(duration: 0.18 * durationScale)
     static let surfaceFade: Animation = .easeInOut(duration: 0.1 * durationScale)
     static let reducedMotionFade: Animation = .easeInOut(duration: 0.16)
@@ -19,9 +17,8 @@ enum IslandChrome {
     static let fade: Animation = .easeInOut(duration: 0.16 * durationScale)
 }
 
-/// The island's silhouette: a lip with straight sides and rounded bottom
-/// corners that grows flared shoulders when it expands. Physical notches
-/// always keep their flared silhouette.
+/// The island's silhouette around a camera housing: rounded bottom corners, and
+/// shoulders that flare out where it meets the edge of the screen.
 ///
 /// `UnevenRoundedRectangle` cannot do the shoulders — every corner it offers
 /// curves the other way.
@@ -36,22 +33,11 @@ struct IslandShape: Shape {
     /// housing does, so the corners round by how far the sides stick out.
     var housingWidth: CGFloat = 0
 
-    /// Zero gives the lip square top corners; one restores the notch shoulders.
-    var notchAmount: CGFloat = 1
-
-    var animatableData: CGFloat {
-        get { notchAmount }
-        set { notchAmount = newValue }
-    }
-
     static let maxBottomRadius: CGFloat = 28
     static let maxSideRadius: CGFloat = 10
 
     func path(in rect: CGRect) -> Path {
-        // Shallow recovery lips need smaller shoulders so their top and bottom
-        // curves meet without crossing. Full-size notch geometry is unchanged.
-        let blend = min(1, max(0, notchAmount))
-        let flare = max(0, min(shoulder, rect.width / 2, rect.height / 2)) * blend
+        let flare = max(0, min(shoulder, rect.width / 2, rect.height / 2))
         let visible = max(0, rect.height - topInset)
 
         // Derived from the rect rather than passed in, so it rounds off as the
@@ -67,8 +53,6 @@ struct IslandShape: Shape {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
 
-        // Interpolate the top corners from square joins to concave shoulders
-        // in the same path, so expanding the lip does not swap silhouettes.
         path.addCurve(
             to: CGPoint(x: left, y: rect.minY + flare),
             control1: CGPoint(x: rect.minX + arcControl * flare, y: rect.minY),

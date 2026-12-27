@@ -11,6 +11,7 @@ struct HeadphoneDisplay: Equatable {
 /// with their charge on the right.
 struct HeadphoneCompactView: View {
     static let sideWidth: CGFloat = 80
+    static let pillWidth: CGFloat = 140
 
     let headphones: HeadphoneDisplay
 

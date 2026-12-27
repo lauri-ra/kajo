@@ -244,13 +244,13 @@ struct AgentAlertTests {
         #expect(rig.state.items.count == 2)
     }
 
-    @Test func recoveryLipHoldsManualPresentationWhileArrivalsUpdateQueue() {
+    @Test func recoveryPeekHoldsManualPresentationWhileArrivalsUpdateQueue() {
         var rig = Rig()
-        rig.island.showLip(now: rig.now)
+        rig.island.showPeek(now: rig.now)
         rig.request()
         rig.send(.turnCompleted, id: "done")
         rig.advance(to: 10)
-        #expect(rig.island.phase == .lip)
+        #expect(rig.island.phase == .peek)
         #expect(rig.island.nextDeadline(after: rig.now) == nil)
         #expect(rig.island.holdDeadline == nil)
         #expect(rig.state.items.count == 2)
@@ -259,9 +259,9 @@ struct AgentAlertTests {
         #expect(rig.island.phase == .expanded)
     }
 
-    @Test func leavingLipRetreatsWithoutReplayingArrivals() {
+    @Test func leavingPeekRetreatsWithoutReplayingArrivals() {
         var rig = Rig()
-        rig.island.showLip(now: rig.now)
+        rig.island.showPeek(now: rig.now)
         rig.request()
         rig.island.close(now: rig.now)
         #expect(rig.island.phase == .exiting)
@@ -272,9 +272,9 @@ struct AgentAlertTests {
         #expect(rig.island.phase == .absent)
     }
 
-    @Test func displayCancellationClearsManualLip() {
+    @Test func displayCancellationClearsManualPeek() {
         var rig = Rig()
-        rig.island.showLip(now: rig.now)
+        rig.island.showPeek(now: rig.now)
         rig.island.cancel(now: rig.now)
         #expect(rig.island.phase == .absent)
         #expect(rig.island.nextDeadline(after: rig.now) == nil)

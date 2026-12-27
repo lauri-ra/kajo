@@ -15,14 +15,17 @@ public struct IslandLayout: Equatable, Sendable {
     /// stays, so no activity may take more than this on each side.
     public static let maxSideWidth: CGFloat = 80
 
+    /// The same limit for a floating pill, which covers the menu bar too.
+    public static let maxPillWidth: CGFloat = 200
+
     /// Added below the open content when there is something to switch to.
     public static let switcherHeight: CGFloat = 32
 
     /// Used when closing leaves no content to measure.
     private static let defaultCompact = CompactLayout.belowNotch(width: 280, height: 24)
 
-    /// The round pose a detached island opens from and closes to.
-    private static let circle: CGFloat = 36
+    /// Where a floating pill waits above the screen, far enough to hide its shadow.
+    private static let hiddenOffset = -(ScreenMetrics.pillHeight + shadowMargin)
 
     // What to draw. The body is the visible part, below any camera housing.
     public let bodySize: CGSize
@@ -31,7 +34,6 @@ public struct IslandLayout: Equatable, Sendable {
     /// The camera housing's width, or zero without one.
     public let housingWidth: CGFloat
     public let offset: CGFloat
-    public let isEdgeAttached: Bool
     public let isVisible: Bool
     public let isContentVisible: Bool
 
@@ -46,7 +48,10 @@ public struct IslandLayout: Equatable, Sendable {
     public let hoverBody: CGRect?
     public let hoverRegions: [CGRect]
 
-    /// Whether hovering has to reveal the lip before it can expand.
+    /// Whether the island hangs from a camera housing instead of floating.
+    public var hasHousing: Bool { housingWidth > 0 }
+
+    /// Whether hovering has to reveal the small pill before it can expand.
     public let usesEdgeRecovery: Bool
 
     /// - Parameters:
@@ -55,7 +60,6 @@ public struct IslandLayout: Equatable, Sendable {
     ///   - expandedSize: The size the open content asks for. Its height is limited to the screen.
     ///   - showsSwitcher: Whether the open content needs room below it for the switcher.
     ///   - maxExpandedWidth: The widest any content can open to.
-    ///   - growsFromEdge: Whether this appearance began with the lip.
     public init(
         on screen: ScreenMetrics,
         phase: IslandPresentation.Phase,
@@ -64,21 +68,13 @@ public struct IslandLayout: Equatable, Sendable {
         compact: CompactLayout?,
         expandedSize: CGSize,
         showsSwitcher: Bool,
-        maxExpandedWidth: CGFloat,
-        growsFromEdge: Bool
+        maxExpandedWidth: CGFloat
     ) {
         let notch = screen.notchFrame
-        let isNotched = notch != nil
         let isPresented = phase != .absent
         let isRetreating = phase == .exiting
         let isInteractive = phase == .compact || phase == .expanded
-
-        // While hidden, wait in the edge pose so the lip can grow from nothing.
-        // Content beside the notch stays at the edge too: a floating capsule
-        // would permanently cover window title bars.
         let isBeside = compact?.isBesideNotch ?? false
-        let hangsFromEdge = growsFromEdge || isBeside
-        let isAttached = isNotched || hangsFromEdge || phase == .absent
         let isContentVisible = isInteractive || (phase == .entering && elapsed >= motion.contentRevealDelay)
 
         let compactFrame = Self.compactFrame(of: compact ?? Self.defaultCompact, on: screen)
@@ -88,33 +84,30 @@ public struct IslandLayout: Equatable, Sendable {
             CGSize(width: expandedSize.width,
                    height: min(expandedSize.height + (showsSwitcher ? Self.switcherHeight : 0),
                                screen.frame.height - 120))
-        case .lip:
-            screen.recoveryLipFrame.size
+        case .peek:
+            screen.peekFrame.size
         case .absent, .entering, .compact, .exiting:
-            CGSize(width: growsFromEdge ? screen.recoveryLipFrame.width : max(compactFrame.width, notch?.width ?? 0),
+            CGSize(width: max(compactFrame.width, notch?.width ?? 0),
                    height: compactFrame.maxY - (notch?.height ?? 0))
         }
-        let settled = hangsFromEdge && !isNotched
-            ? screen.edgeAttachedFrame(width: full.width, height: full.height)
-            : screen.transientBodyFrame(width: full.width, height: full.height)
+        let settled = screen.islandFrame(width: full.width, height: full.height)
 
         if motion.isReduced {
             bodySize = full
-        } else if isAttached {
-            bodySize = isPresented && !isRetreating
-                ? full : CGSize(width: notch?.width ?? ScreenMetrics.housinglessIslandWidth, height: 0)
+        } else if let notch {
+            bodySize = isPresented && !isRetreating ? full : CGSize(width: notch.width, height: 0)
         } else {
-            let isCircle = isRetreating || (phase == .entering && elapsed < motion.widenDelay)
-            bodySize = CGSize(width: isCircle ? Self.circle : full.width, height: full.height)
+            // A floating pill arrives and leaves as a circle.
+            let isCircle = !isPresented || isRetreating || (phase == .entering && elapsed < motion.widenDelay)
+            bodySize = isCircle ? CGSize(width: ScreenMetrics.pillHeight, height: ScreenMetrics.pillHeight) : full
         }
 
-        let hasLeft = isRetreating && elapsed >= motion.retreatTravelDelay && !motion.isReduced
-        if isAttached { offset = 0 }
-        else { offset = hasLeft ? -56 : screen.frame.maxY - settled.maxY }
+        let isAway = !isPresented || (isRetreating && elapsed >= motion.retreatTravelDelay)
+        if notch != nil { offset = 0 }
+        else { offset = isAway && !motion.isReduced ? Self.hiddenOffset : ScreenMetrics.pillGap }
 
         topInset = notch?.height ?? 0
         housingWidth = notch?.width ?? 0
-        isEdgeAttached = isAttached
         isVisible = isPresented && !(motion.isReduced && isRetreating)
         self.isContentVisible = isContentVisible
 
@@ -122,14 +115,15 @@ public struct IslandLayout: Equatable, Sendable {
         let centre = (notch ?? screen.frame).midX - screen.frame.minX
         stage = CGRect(x: centre - stageWidth / 2, y: 0, width: stageWidth, height: screen.frame.height)
 
-        // Movement, shadows, the lip, and the way to the body take no clicks.
-        // Nor does content beside the notch, which stays over the menu bar.
+        // Movement, shadows, and the small pill take no clicks. Nor does content
+        // beside the notch, which stays over the menu bar.
         clickRegion = isInteractive && !isBeside ? settled.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY) : nil
-        let body = isContentVisible || phase == .lip ? settled : nil
+        let body = isContentVisible || phase == .peek ? settled : nil
         hoverBody = body
+        // The margin also covers the gap above a floating pill.
         hoverRegions = [screen.recoverySensor]
-            + (body.map { [$0.insetBy(dx: -4, dy: -4), screen.hoverCorridor(to: $0)] } ?? [])
-        usesEdgeRecovery = !isNotched && (phase == .absent || growsFromEdge)
+            + (body.map { [$0.insetBy(dx: -4, dy: -4).intersection(screen.frame)] } ?? [])
+        usesEdgeRecovery = notch == nil && [.absent, .peek, .exiting].contains(phase)
     }
 
     /// The fixed space compact content is laid out in while the body moves
@@ -139,13 +133,13 @@ public struct IslandLayout: Equatable, Sendable {
         switch compact {
         case .belowNotch(let width, let height):
             return CGRect(x: 0, y: notch?.height ?? 0, width: width,
-                          height: notch == nil ? max(height, circle) : height)
-        case .besideNotch(let sideWidth):
+                          height: notch == nil ? max(height, ScreenMetrics.pillHeight) : height)
+        case .besideNotch(let sideWidth, let pillWidth):
             let sides = 2 * min(max(0, sideWidth), maxSideWidth)
-            // Without a notch, match the lip, so moving between them is steady.
-            return CGRect(x: 0, y: 0,
-                          width: notch.map { $0.width + sides } ?? max(sides, ScreenMetrics.housinglessIslandWidth),
-                          height: notch?.height ?? screen.menuBarHeight)
+            guard let notch else {
+                return CGRect(x: 0, y: 0, width: min(pillWidth ?? sides, maxPillWidth), height: ScreenMetrics.pillHeight)
+            }
+            return CGRect(x: 0, y: 0, width: notch.width + sides, height: notch.height)
         }
     }
 }

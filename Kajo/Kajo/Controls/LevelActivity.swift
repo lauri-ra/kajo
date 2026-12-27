@@ -96,7 +96,8 @@ final class LevelActivity: IslandActivity {
         let now = Date.now
         island.change(now: now) {
             $0.arrive(IslandAlert(id: id.rawValue, urgency: .immediate, hold: 1.5, repeatExtendsHold: true,
-                                  layout: .besideNotch(sideWidth: LevelCompactView.sideWidth)), from: id, now: now)
+                                  layout: .besideNotch(sideWidth: LevelCompactView.sideWidth,
+                                                       pillWidth: LevelCompactView.pillWidth)), from: id, now: now)
         }
         return true
     }

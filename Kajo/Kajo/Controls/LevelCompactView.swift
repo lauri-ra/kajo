@@ -21,24 +21,26 @@ struct LevelDisplay: Equatable {
 
 struct LevelCompactView: View {
     static let sideWidth: CGFloat = 80
-    private static let barWidth: CGFloat = 56
+    static let pillWidth: CGFloat = 190
 
     let level: LevelDisplay
 
+    @Environment(\.isBesideNotch) private var isBesideNotch
+
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: isBesideNotch ? 0 : 6) {
             // A fixed width keeps it still when the symbol changes.
             Image(systemName: level.symbolName, variableValue: level.level)
                 .font(.system(size: 12, weight: .semibold))
                 .frame(width: 20, alignment: .leading)
                 .contentTransition(.identity)
-            Spacer()
+            if isBesideNotch { Spacer() }
             Capsule().fill(.white.opacity(0.25))
                 .overlay(alignment: .leading) {
-                    Rectangle().fill(.white).frame(width: Self.barWidth * level.level)
+                    Rectangle().fill(.white).scaleEffect(x: level.level, anchor: .leading)
                 }
                 .clipShape(.capsule)
-                .frame(width: Self.barWidth, height: 5)
+                .frame(width: isBesideNotch ? 56 : nil, height: 5)
                 .animation(.easeOut(duration: 0.12), value: level.level)
         }
         .foregroundStyle(.white)

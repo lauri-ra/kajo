@@ -26,6 +26,7 @@ struct BatteryDisplay: Equatable {
 struct BatteryCompactView: View {
     /// The longest title has to fit beside the notch, not run under it.
     static let sideWidth: CGFloat = 80
+    static let pillWidth: CGFloat = 180
 
     let battery: BatteryDisplay
 

@@ -5,7 +5,7 @@ import Foundation
 /// A plain value: the owner supplies every time, sends changes in, and calls
 /// `advance` at `nextDeadline`. It never needs a repeating timer.
 public struct IslandPresentation: Equatable, Sendable {
-    public enum Phase: Sendable { case absent, entering, compact, lip, expanded, exiting }
+    public enum Phase: Sendable { case absent, entering, compact, peek, expanded, exiting }
 
     public enum Content: Equatable, Sendable {
         case ongoing(ActivityID, OngoingContent)
@@ -79,7 +79,7 @@ extension IslandPresentation {
     /// Something new happened. May bring the island into view.
     public mutating func arrive(_ alert: IslandAlert, from id: ActivityID, now: Date) {
         advance(to: now)
-        guard settings.isEnabled(id), !alert.isExpired(at: now), phase != .lip else { return }
+        guard settings.isEnabled(id), !alert.isExpired(at: now), phase != .peek else { return }
 
         if phase == .expanded {
             // Whoever is already looking at this activity has seen it.
@@ -131,7 +131,7 @@ extension IslandPresentation {
     public func hasAlert(from id: ActivityID) -> Bool { shownAlert?.id == id || waiting[id] != nil }
 
     /// Whether an alert would be seen at once, rather than wait behind an open view.
-    public var canShowAlerts: Bool { phase != .expanded && phase != .lip }
+    public var canShowAlerts: Bool { phase != .expanded && phase != .peek }
 
     /// Pass nil when the content is no longer relevant.
     public mutating func setOngoing(_ value: OngoingContent?, for id: ActivityID, now: Date) {
@@ -200,12 +200,12 @@ extension IslandPresentation {
     }
 
     /// The edge hint shown before expanding, on a display without a notch.
-    public mutating func showLip(now: Date) {
+    public mutating func showPeek(now: Date) {
         advance(to: now)
         guard phase == .absent || phase == .exiting, hoverTarget != nil else { return }
         clearAlerts()
         content = nil
-        enter(.lip, now: now)
+        enter(.peek, now: now)
     }
 
     /// Also switches between activities while open.
@@ -224,10 +224,10 @@ extension IslandPresentation {
         expansion = Expansion(activity: id, content: target)
     }
 
-    /// Closes the lip or the expanded view.
+    /// Closes the small pill or the expanded view.
     public mutating func close(now: Date) {
         advance(to: now)
-        guard phase == .expanded || phase == .lip else { return }
+        guard phase == .expanded || phase == .peek else { return }
         expansion = nil
         // A click outside closes the view without reporting that hover ended.
         isHovered = false
@@ -253,7 +253,7 @@ extension IslandPresentation {
         let stages: [TimeInterval] = switch phase {
         case .entering: [motion.widenDelay, motion.contentRevealDelay]
         case .exiting: [motion.retreatTravelDelay]
-        case .absent, .compact, .lip, .expanded: []
+        case .absent, .compact, .peek, .expanded: []
         }
         let poses = stages.compactMap { phaseStartedAt?.addingTimeInterval($0) }.filter { $0 > now }
         return ([stateDeadline].compactMap { $0 } + poses).min()
@@ -316,7 +316,7 @@ private extension IslandPresentation {
         transitionDeadline = switch next {
         case .entering: now.addingTimeInterval(motion.entrance)
         case .exiting: now.addingTimeInterval(motion.retreat)
-        case .absent, .compact, .lip, .expanded: nil
+        case .absent, .compact, .peek, .expanded: nil
         }
         // The pointer cannot already be on something that was not there. A stale
         // hover here would pause the next alert for good.
@@ -439,7 +439,7 @@ private extension IslandPresentation {
     }
 
     mutating func refreshOngoing(now: Date) {
-        guard phase != .expanded, phase != .lip, shownAlert == nil else { return }
+        guard phase != .expanded, phase != .peek, shownAlert == nil else { return }
         if let best = bestOngoing {
             content = best
             if !isCompactVisible { enter(.entering, now: now) }

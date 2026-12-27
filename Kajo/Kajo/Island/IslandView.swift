@@ -18,68 +18,49 @@ struct IslandView: View, Equatable {
     var switcher = IslandSwitcher()
 
     var body: some View {
-        // Keep each silhouette's hidden pose alive: the recovery lip grows
-        // from zero at the edge, while notifications descend from above it.
         if let layout {
-            ZStack(alignment: .top) {
-                bodySurface(layout, attached: true)
-                bodySurface(layout, attached: false)
-            }
+            surface(layout)
+                .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 4)
+                .opacity(layout.isVisible ? 1 : 0)
+                .offset(y: layout.offset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .animation(reduceMotion ? nil : IslandChrome.travel, value: layout.offset)
+                .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.surfaceFade, value: layout.isVisible)
+                .allowsHitTesting(layout.isVisible)
+                .accessibilityHidden(!layout.isVisible)
         }
     }
 
-    private func bodySurface(_ layout: IslandLayout, attached: Bool) -> some View {
-        let active = attached == layout.isEdgeAttached
-        let width = active ? layout.bodySize.width : (attached ? ScreenMetrics.housinglessIslandWidth : 36)
-        let height = active ? layout.bodySize.height : (attached ? 0 : 36)
-        let inset = active ? layout.topInset : 0
-        let y = active ? layout.offset : (attached ? 0 : -56)
-        let shown = active && layout.isVisible
-        let notchAmount: CGFloat = inset > 0 || isExpanded ? 1 : 0
-
-        return surface(layout, attached: attached, width: width, height: height,
-                       topInset: inset, notchAmount: notchAmount)
-            .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 4)
-            .opacity(shown ? 1 : 0)
-            .offset(y: y)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .animation(reduceMotion ? nil : IslandChrome.travel, value: y)
-            .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.surfaceFade, value: shown)
-            .allowsHitTesting(shown)
-            .accessibilityHidden(!shown)
-    }
-
-    @ViewBuilder private func surface(_ layout: IslandLayout, attached: Bool, width: CGFloat, height: CGFloat,
-                                      topInset: CGFloat, notchAmount: CGFloat) -> some View {
-        if attached {
-            let geometry = AnimatablePair(AnimatablePair(width, height), notchAmount)
-            let motion = topInset == 0 && isExpanded ? IslandChrome.expansion : IslandChrome.motion
-            AttachedIslandSurface(bodyWidth: width, bodyHeight: height, notchAmount: notchAmount,
-                                  topInset: topInset, housingWidth: layout.housingWidth,
-                                  compact: compactContent(layout, attached: attached),
-                                  expanded: expandedContent(layout, attached: attached),
-                                  switcher: switcherContent(layout, attached: attached))
-                .animation(reduceMotion ? nil : motion, value: geometry)
+    @ViewBuilder private func surface(_ layout: IslandLayout) -> some View {
+        let size = layout.bodySize
+        if layout.hasHousing {
+            NotchedSurface(bodyWidth: size.width, bodyHeight: size.height,
+                           topInset: layout.topInset, housingWidth: layout.housingWidth,
+                           content: content(layout), switcher: switcherContent(layout))
+                .animation(reduceMotion ? nil : IslandChrome.motion, value: size)
         } else {
+            // The radius is limited to half the height, so a low pill has round
+            // ends and becomes a card as it grows.
             let shape = RoundedRectangle(cornerRadius: IslandChrome.expandedRadius, style: .continuous)
             shape.fill(.black)
-                .overlay(alignment: .top) {
-                    ZStack(alignment: .top) {
-                        compactContent(layout, attached: attached)
-                        expandedContent(layout, attached: attached)
-                    }
-                }
-                .overlay(alignment: .bottom) { switcherContent(layout, attached: attached) }
+                .overlay(alignment: .top) { content(layout) }
+                .overlay(alignment: .bottom) { switcherContent(layout) }
                 .clipShape(shape)
-                .frame(width: width, height: height)
-                .animation(reduceMotion ? nil : IslandChrome.widthMotion, value: width)
-                .animation(reduceMotion ? nil : IslandChrome.motion, value: height)
+                .frame(width: size.width, height: size.height)
+                .animation(reduceMotion ? nil : IslandChrome.motion, value: size)
+        }
+    }
+
+    private func content(_ layout: IslandLayout) -> some View {
+        ZStack(alignment: .top) {
+            compactContent(layout)
+            expandedContent(layout)
         }
     }
 
     /// Keyed by activity, so one replacing another crossfades with each keeping
     /// its own place instead of jumping to the other's.
-    private func compactContent(_ layout: IslandLayout, attached: Bool) -> some View {
+    private func compactContent(_ layout: IslandLayout) -> some View {
         ZStack(alignment: .top) {
             compact.view
                 .frame(width: compactFrame.width, height: compactFrame.height)
@@ -87,11 +68,12 @@ struct IslandView: View, Equatable {
                 .id(compact.activity)
                 .transition(.opacity)
         }
+        .environment(\.isBesideNotch, layout.hasHousing)
         .animation(contentFade, value: compact.activity)
-        .modifier(ContentVisibility(isShown: isCompactShown, layout: layout, attached: attached, fade: contentFade))
+        .modifier(ContentVisibility(isShown: isCompactShown, layout: layout, fade: contentFade))
     }
 
-    private func expandedContent(_ layout: IslandLayout, attached: Bool) -> some View {
+    private func expandedContent(_ layout: IslandLayout) -> some View {
         ZStack(alignment: .top) {
             ScrollView {
                 expanded.view
@@ -106,28 +88,31 @@ struct IslandView: View, Equatable {
         .animation(isSwitching ? contentFade : nil, value: expanded.activity)
         .padding(.top, layout.topInset)
         .padding(.bottom, switcher.isShown ? IslandLayout.switcherHeight : 0)
-        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, attached: attached, fade: contentFade))
+        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, fade: contentFade))
     }
 
-    private func switcherContent(_ layout: IslandLayout, attached: Bool) -> some View {
+    private func switcherContent(_ layout: IslandLayout) -> some View {
         ZStack {
             if switcher.isShown { switcher.transition(.opacity) }
         }
         .animation(contentFade, value: switcher.isShown)
         // Moves the row as one piece while the island resizes around it.
         .geometryGroup()
-        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, attached: attached, fade: contentFade))
+        .modifier(ContentVisibility(isShown: isExpanded, layout: layout, fade: contentFade))
     }
 
     private var contentFade: Animation { reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade }
 }
 
-/// Only the silhouette in use shows content. The other one is still fading out
-/// and would briefly repeat it.
+extension EnvironmentValues {
+    /// Whether compact content has a camera housing between its two sides. A
+    /// floating pill is lower and has no gap to leave.
+    @Entry var isBesideNotch = true
+}
+
 private struct ContentVisibility: ViewModifier {
     let isShown: Bool
     let layout: IslandLayout
-    let attached: Bool
     let fade: Animation
 
     func body(content: Content) -> some View {
@@ -136,52 +121,36 @@ private struct ContentVisibility: ViewModifier {
             .animation(fade, value: isShown)
             .opacity(layout.isContentVisible ? 1 : 0)
             .animation(fade, value: layout.isContentVisible)
-            .opacity(attached == layout.isEdgeAttached ? 1 : 0)
             // Hidden content lies over the visible one and must not take its clicks.
-            .allowsHitTesting(isShown && attached == layout.isEdgeAttached)
+            .allowsHitTesting(isShown)
     }
 }
 
-/// Interpolate the attached surface as one geometry. Recompute its path and
-/// clip at each intermediate size instead of letting separate frame and shape
-/// animations stretch the lip toward the final layout.
-private struct AttachedIslandSurface<Compact: View, Expanded: View, Switcher: View>: View, Animatable {
+/// Interpolates the size as one value and recomputes the path and clip at each
+/// step. Separate frame and shape animations would stretch the shape instead.
+private struct NotchedSurface<Content: View, Switcher: View>: View, Animatable {
     var bodyWidth: CGFloat
     var bodyHeight: CGFloat
-    var notchAmount: CGFloat
     let topInset: CGFloat
     let housingWidth: CGFloat
-    let compact: Compact
-    let expanded: Expanded
+    let content: Content
     let switcher: Switcher
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
-        get { AnimatablePair(AnimatablePair(bodyWidth, bodyHeight), notchAmount) }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(bodyWidth, bodyHeight) }
         set {
-            bodyWidth = newValue.first.first
-            bodyHeight = newValue.first.second
-            notchAmount = newValue.second
+            bodyWidth = newValue.first
+            bodyHeight = newValue.second
         }
     }
 
     var body: some View {
-        let blend = min(1, max(0, notchAmount))
-        let shape = IslandShape(shoulder: IslandChrome.shoulder, topInset: topInset, housingWidth: housingWidth,
-                                notchAmount: blend)
-        // The lip has no content. Reveal the open view partway through its growth,
-        // using the same progress so interruption cannot leave a delayed fade.
-        let expandedOpacity = topInset > 0 ? 1 : min(1, max(0, (blend - 0.8) / 0.2))
-
+        let shape = IslandShape(shoulder: IslandChrome.shoulder, topInset: topInset, housingWidth: housingWidth)
         shape.fill(.black)
-            .overlay(alignment: .top) {
-                ZStack(alignment: .top) {
-                    compact
-                    expanded.opacity(expandedOpacity)
-                }
-            }
-            .overlay(alignment: .bottom) { switcher.opacity(expandedOpacity) }
+            .overlay(alignment: .top) { content }
+            .overlay(alignment: .bottom) { switcher }
             .clipShape(shape)
-            .frame(width: max(0, bodyWidth) + 2 * IslandChrome.shoulder * blend,
+            .frame(width: max(0, bodyWidth) + 2 * IslandChrome.shoulder,
                    height: topInset + max(0, bodyHeight))
             // This view already supplies the interpolated geometry. Its frame
             // and clip must use it directly, without starting more animations.

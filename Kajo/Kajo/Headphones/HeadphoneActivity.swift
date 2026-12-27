@@ -68,7 +68,8 @@ final class HeadphoneActivity: IslandActivity {
             // One identifier for all, so the latest change replaces the one on screen.
             $0.arrive(IslandAlert(id: "headphones", urgency: isLow ? .urgent : .passive, hold: isLow ? 5 : 3,
                                   repeatExtendsHold: true,
-                                  layout: .besideNotch(sideWidth: HeadphoneCompactView.sideWidth)), from: id, now: now)
+                                  layout: .besideNotch(sideWidth: HeadphoneCompactView.sideWidth,
+                                                       pillWidth: HeadphoneCompactView.pillWidth)), from: id, now: now)
         }
     }
 }

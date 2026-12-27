@@ -20,6 +20,7 @@ enum MusicMetrics {
     static let width: CGFloat = 300
     static let height: CGFloat = 160
     static let sideWidth: CGFloat = 44
+    static let pillWidth: CGFloat = 120
     static let gray = Color.white.opacity(0.55)
 }
 
@@ -27,6 +28,7 @@ struct MusicCompactView: View {
     let music: MusicDisplay
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isBesideNotch) private var isBesideNotch
 
     var body: some View {
         HStack {
@@ -35,7 +37,7 @@ struct MusicCompactView: View {
             WaveformView(isPlaying: music.isPlaying, isMoving: !music.isOpen && !reduceMotion, height: 13,
                          framesPerSecond: 12)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, isBesideNotch ? 12 : 9)
         .accessibilityElement()
         .accessibilityLabel("\(music.isPlaying ? "Playing" : "Paused"): \(music.track.title), \(music.track.artist)")
     }

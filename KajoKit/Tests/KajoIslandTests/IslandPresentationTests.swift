@@ -560,12 +560,12 @@ struct IslandExpansionTests {
         #expect(rig.island.phase == .absent)
     }
 
-    @Test func theLipHoldsStillAndLeavingItReplaysNothing() {
+    @Test func thePeekHoldsStillAndLeavingItReplaysNothing() {
         var rig = ready()
-        rig.island.showLip(now: at(0))
+        rig.island.showPeek(now: at(0))
         rig.arrive(approval(), at: 1)
         rig.advance(10)
-        #expect(rig.island.phase == .lip)
+        #expect(rig.island.phase == .peek)
         #expect(rig.island.nextDeadline(after: at(10)) == nil)
         rig.island.close(now: at(10))
         #expect(rig.island.phase == .exiting)
@@ -573,22 +573,22 @@ struct IslandExpansionTests {
         #expect(rig.island.phase == .absent)
     }
 
-    @Test func theLipOpensTheIdleActivityAndNeedsOne() {
+    @Test func thePeekOpensTheIdleActivityAndNeedsOne() {
         var rig = ready()
-        rig.island.showLip(now: at(0))
+        rig.island.showPeek(now: at(0))
         #expect(rig.island.hoverTarget == .agents)
         rig.island.expand(.agents, now: at(1))
         #expect(rig.island.phase == .expanded)
         var empty = Rig()
-        empty.island.showLip(now: at(0))
+        empty.island.showPeek(now: at(0))
         #expect(empty.island.phase == .absent)
     }
 
-    @Test func musicThatStartsBehindTheLipShowsWhenItCloses() {
+    @Test func musicThatStartsBehindThePeekShowsWhenItCloses() {
         var rig = ready()
-        rig.island.showLip(now: at(0))
+        rig.island.showPeek(now: at(0))
         rig.play(1)
-        #expect(rig.island.phase == .lip)
+        #expect(rig.island.phase == .peek)
         rig.island.close(now: at(2))
         #expect(rig.shown == .music)
     }

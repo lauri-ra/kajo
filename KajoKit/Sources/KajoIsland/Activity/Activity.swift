@@ -14,8 +14,9 @@ public enum CompactLayout: Equatable, Sendable {
     case belowNotch(width: CGFloat, height: CGFloat)
 
     /// Both sides get the same width, so the island stays centred on the notch
-    /// and never slides sideways. Without a notch it sits inside the menu bar.
-    case besideNotch(sideWidth: CGFloat)
+    /// and never slides sideways. Without a notch there is nothing between them,
+    /// and `pillWidth` is for content that needs another width there.
+    case besideNotch(sideWidth: CGFloat, pillWidth: CGFloat? = nil)
 
     public var isBesideNotch: Bool {
         if case .besideNotch = self { true } else { false }

@@ -61,7 +61,8 @@ final class BatteryActivity: IslandActivity {
             // One identifier for all, so the latest change replaces the one on screen.
             $0.arrive(IslandAlert(id: "battery", urgency: display.event == .low ? .urgent : .passive,
                                   hold: display.event == .low ? 5 : 3, repeatExtendsHold: true,
-                                  layout: .besideNotch(sideWidth: BatteryCompactView.sideWidth)), from: id, now: now)
+                                  layout: .besideNotch(sideWidth: BatteryCompactView.sideWidth,
+                                                       pillWidth: BatteryCompactView.pillWidth)), from: id, now: now)
         }
     }
 }

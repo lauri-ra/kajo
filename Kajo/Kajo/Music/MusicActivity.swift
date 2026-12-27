@@ -82,7 +82,8 @@ final class MusicActivity: IslandActivity {
                 size: CGSize(width: expandedWidth, height: MusicMetrics.height), hasContent: true), for: id, now: now)
             let isVisible = session.isVisible(at: now)
             $0.setOngoing(isVisible ? OngoingContent(startedAt: session.startedAt ?? now,
-                                                     layout: .besideNotch(sideWidth: MusicMetrics.sideWidth)) : nil,
+                                                     layout: .besideNotch(sideWidth: MusicMetrics.sideWidth,
+                                                                          pillWidth: MusicMetrics.pillWidth)) : nil,
                           for: id, now: now)
         }
         hide?.cancel()

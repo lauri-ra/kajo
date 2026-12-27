@@ -18,10 +18,6 @@ final class IslandController {
     private var metrics: ScreenMetrics?
     private var wake: Task<Void, Never>?
 
-    /// Set when the open view grew out of the lip or of content already at the
-    /// edge, and so stays attached to it. Alerts use the detached capsule.
-    private var growsFromEdge = false
-
     // Kept after they close, so there is something to fade out.
     private var lastContent: IslandPresentation.Content?
     private var lastExpanded: ActivityID?
@@ -45,7 +41,7 @@ final class IslandController {
         }, onHover: { [weak self] inside in
             self?.change { $0.setHovered(inside, now: $1) }
         }, onOutsideClick: { [weak self] in
-            guard let self, [.expanded, .lip].contains(presentation.phase) else { return }
+            guard let self, [.expanded, .peek].contains(presentation.phase) else { return }
             hover?.reset()
             change { $0.close(now: $1) }
         })
@@ -118,14 +114,6 @@ final class IslandController {
     }
 
     private func apply(from before: IslandPresentation, now: Date) {
-        let phase = presentation.phase
-        if [.absent, .entering, .compact].contains(phase) { growsFromEdge = false }
-
-        // Freeze the menu-bar position for as long as something is showing.
-        let opened = phase == .expanded && ![.expanded, .lip].contains(before.phase)
-        if opened, before.content?.layout.isBesideNotch == true { growsFromEdge = true }
-        if opened || (before.phase == .absent && phase == .entering) { metrics = displays.metrics }
-
         let old = before.expansion?.activity, new = presentation.expansion?.activity
         if old != new {
             isSwitching = old != nil && new != nil
@@ -143,30 +131,18 @@ final class IslandController {
         case .expanded:
             guard let target = presentation.hoverTarget else { return }
             change { $0.expand(target, now: $1) }
-        case .lip:
-            guard metrics?.hasNotch == false else { return }
-            metrics = displays.metrics
-            growsFromEdge = true
-            change { $0.showLip(now: $1) }
-            if presentation.phase != .lip { growsFromEdge = false }
+        case .peek:
+            change { $0.showPeek(now: $1) }
         }
     }
 
     @objc private func displayConfigurationChanged(_ notification: Notification? = nil) {
         displays.refresh()
         let nextMetrics = displays.metrics
-        // Auto-hide changes visibleFrame as the pointer reaches the sensor.
-        // Preserve an in-progress dwell, and freeze any visible presentation's
-        // anchor. Only physical geometry changes should reset the hover gate.
+        // Also sent when the menu bar hides itself or another display changes,
+        // which must not close the island or restart a hover.
         if notification?.name == NSApplication.didChangeScreenParametersNotification,
-           let metrics, let nextMetrics,
-           metrics.frame == nextMetrics.frame, metrics.notchFrame == nextMetrics.notchFrame {
-            if presentation.phase == .absent {
-                self.metrics = nextMetrics
-                draw(now: .now)
-            }
-            return
-        }
+           metrics != nil, metrics == nextMetrics { return }
         hover?.reset()
         metrics = nextMetrics
         let before = presentation, now = Date.now
@@ -220,8 +196,7 @@ private extension IslandController {
             compact: presentation.content?.layout,
             expandedSize: presentation.expansion?.content.size ?? .zero,
             showsSwitcher: lastSwitcher.isShown,
-            maxExpandedWidth: activities.map(\.expandedWidth).max() ?? 0,
-            growsFromEdge: growsFromEdge
+            maxExpandedWidth: activities.map(\.expandedWidth).max() ?? 0
         )
         let panel = existingPanel(framedTo: metrics.frame)
         container.frame = CGRect(origin: .zero, size: metrics.frame.size)
@@ -243,7 +218,7 @@ private extension IslandController {
         updateClickThrough()
         reach = presentation.phase == .expanded ? layout.hoverBody.map { $0.union(reach ?? $0) } : nil
         hover?.updateRegions(layout.hoverRegions + (reach.map { [$0] } ?? []), body: layout.hoverBody,
-                             sensor: metrics.recoverySensor, lip: metrics.recoveryLipFrame,
+                             sensor: metrics.recoverySensor, peek: metrics.peekFrame,
                              usesEdgeRecovery: layout.usesEdgeRecovery)
         if !panel.isVisible { panel.orderFrontRegardless() }
     }

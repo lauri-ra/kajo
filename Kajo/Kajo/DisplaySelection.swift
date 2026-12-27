@@ -16,7 +16,6 @@ final class DisplaySelection {
     private(set) var selectedID: UInt32?
     @ObservationIgnored var onChange: (() -> Void)?
 
-    /// Read fresh every time, because an auto-hiding menu bar changes it.
     var metrics: ScreenMetrics? { ScreenMetrics.forIsland(displayID: selectedID) }
 
     func select(_ id: UInt32?) {

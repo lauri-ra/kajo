@@ -1,14 +1,14 @@
 import Foundation
 
 /// Deliberate recovery on a display without a notch: dwell at the edge to
-/// reveal a lip, then dwell on that lip to expand the island. The two clocks
+/// reveal a small pill, then dwell on that pill to expand the island. The two clocks
 /// never share credit, including when the pointer leaves and comes back.
 public struct EdgeHoverGate: Equatable, Sendable {
-    public enum Stage: Equatable, Sendable { case hidden, lip, expanded }
+    public enum Stage: Equatable, Sendable { case hidden, peek, expanded }
 
-    public static let lipDwell: TimeInterval = 0.25
+    public static let peekDwell: TimeInterval = 0.25
 
-    /// Shorter than the first dwell: by the time the lip is showing, the pointer
+    /// Shorter than the first dwell: by the time the pill is showing, the pointer
     /// has already proved it means to be here, and the rest of the app moves in
     /// about this long. A longer wait reads as the island being stuck.
     public static let expandDwell: TimeInterval = 0.15
@@ -20,7 +20,7 @@ public struct EdgeHoverGate: Equatable, Sendable {
 
     public var stage: Stage {
         if expand.isOpen { return .expanded }
-        return reveal.isOpen ? .lip : .hidden
+        return reveal.isOpen ? .peek : .hidden
     }
 
     public var wantsSampling: Bool { reveal.wantsSampling || expand.wantsSampling }
@@ -34,23 +34,23 @@ public struct EdgeHoverGate: Equatable, Sendable {
 
     public mutating func update(
         pointerInSensor: Bool,
-        pointerOnLip: Bool,
+        pointerOnPeek: Bool,
         pointerInExpandedRegion: Bool,
         now: Date
     ) {
         if stage == .expanded {
-            expand.update(pointerIsInside: pointerInSensor || pointerOnLip || pointerInExpandedRegion, now: now)
+            expand.update(pointerIsInside: pointerInSensor || pointerOnPeek || pointerInExpandedRegion, now: now)
             if !expand.isOpen { reset() }
             return
         }
 
-        // The future lip is not a recovery target until the edge dwell earns it.
-        let onLip = reveal.isOpen && pointerOnLip
-        reveal.update(pointerIsInside: pointerInSensor || onLip, now: now, dwell: Self.lipDwell)
+        // The future pill is not a recovery target until the edge dwell earns it.
+        let onPeek = reveal.isOpen && pointerOnPeek
+        reveal.update(pointerIsInside: pointerInSensor || onPeek, now: now, dwell: Self.peekDwell)
         guard reveal.isOpen else { expand.reset(); return }
 
-        // A stationary pointer at the top edge is now on the revealed lip, too.
+        // A stationary pointer at the top edge is now on the revealed pill, too.
         // Travelling through a corridor alone must never earn the second dwell.
-        expand.update(pointerIsInside: pointerInSensor || pointerOnLip, now: now, dwell: Self.expandDwell)
+        expand.update(pointerIsInside: pointerInSensor || pointerOnPeek, now: now, dwell: Self.expandDwell)
     }
 }

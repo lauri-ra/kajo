@@ -12,7 +12,6 @@ extension ScreenMetrics {
     init(from screen: NSScreen) {
         self.init(
             frame: screen.frame,
-            visibleFrame: screen.visibleFrame,
             auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea,
             auxiliaryTopRightArea: screen.auxiliaryTopRightArea,
             safeAreaTop: screen.safeAreaInsets.top

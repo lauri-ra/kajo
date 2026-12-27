@@ -15,11 +15,6 @@ public struct ScreenMetrics: Hashable, Sendable {
     /// The whole screen, menu bar and camera housing included.
     public let frame: CGRect
 
-    /// What is left once the menu bar and the Dock are taken out. It stops a
-    /// point short of the housing's bottom edge on this hardware, so it cannot
-    /// be used to derive the notch.
-    public let visibleFrame: CGRect
-
     /// The usable strip of menu bar left of the camera housing. Absent on a
     /// screen that has no housing.
     public let auxiliaryTopLeftArea: CGRect?
@@ -34,13 +29,11 @@ public struct ScreenMetrics: Hashable, Sendable {
 
     public init(
         frame: CGRect,
-        visibleFrame: CGRect,
         auxiliaryTopLeftArea: CGRect? = nil,
         auxiliaryTopRightArea: CGRect? = nil,
         safeAreaTop: CGFloat = 0
     ) {
         self.frame = frame
-        self.visibleFrame = visibleFrame
         self.auxiliaryTopLeftArea = auxiliaryTopLeftArea
         self.auxiliaryTopRightArea = auxiliaryTopRightArea
         self.safeAreaTop = safeAreaTop
@@ -54,35 +47,6 @@ extension ScreenMetrics {
     /// Deliberately observes dwell only. Never use this as a click region.
     public var recoverySensor: CGRect {
         notchFrame ?? CGRect(x: frame.midX - 90, y: frame.maxY - 6, width: 180, height: 6)
-    }
-
-    /// A shallow, temporary edge lip. When the menu bar is hidden, retain the
-    /// usual 8 pt depth rather than shrinking the hover target to nothing.
-    public var recoveryLipFrame: CGRect {
-        edgeAttachedFrame(width: Self.housinglessIslandWidth, height: menuBarHeight / 3)
-    }
-
-    /// Falls back to the usual height while the menu bar is hidden.
-    public var menuBarHeight: CGFloat {
-        let visible = frame.maxY - visibleFrame.maxY
-        return visible > 0 ? visible : 24
-    }
-
-    public func edgeAttachedFrame(width: CGFloat, height: CGFloat) -> CGRect {
-        CGRect(x: frame.midX - width / 2, y: frame.maxY - height, width: width, height: height)
-    }
-
-    /// External bodies settle below the visible menu bar, while their animation
-    /// starts at the physical edge. An auto-hidden menu bar leaves an 8 pt gap.
-    public func transientBodyFrame(width: CGFloat, height: CGFloat) -> CGRect {
-        if hasNotch { return islandFrame(width: width, drop: height) }
-        return CGRect(x: frame.midX - width / 2, y: visibleFrame.maxY - 8 - height,
-                      width: width, height: height)
-    }
-
-    public func hoverCorridor(to body: CGRect) -> CGRect {
-        CGRect(x: recoverySensor.minX, y: body.maxY,
-               width: recoverySensor.width, height: max(0, recoverySensor.minY - body.maxY))
     }
 
     /// The camera housing, or nil on a screen without one.
@@ -109,56 +73,38 @@ extension ScreenMetrics {
     }
 
     /// Whether there is a housing to hide the resting island behind. False means
-    /// the island has to draw as a pill below the menu bar instead.
+    /// the island is a pill floating inside the menu bar instead.
     public var hasNotch: Bool { notchFrame != nil }
 }
 
-// MARK: - The resting island
+// MARK: - The island
 
 extension ScreenMetrics {
 
-    /// How wide the island rests when there is no camera housing to match.
-    public static let housinglessIslandWidth: CGFloat = 180
+    /// The floating pill's height. It leaves the same gap above and below in the
+    /// 30 pt menu bar, so the pill never touches a window underneath.
+    public static let pillHeight: CGFloat = 26
 
-    /// Where the resting island draws, reaching `drop` points below the housing.
-    public func restingIslandFrame(drop: CGFloat) -> CGRect {
-        islandFrame(width: notchFrame?.width ?? Self.housinglessIslandWidth, drop: drop)
-    }
+    /// Between the top of the screen and the floating pill, or the card it opens into.
+    public static let pillGap: CGFloat = 2
 
-    /// The island at a chosen width, starting at the screen's very top edge and
-    /// reaching `drop` points below the camera housing.
+    /// The small empty pill that answers a pointer waiting at the top edge.
+    public var peekFrame: CGRect { islandFrame(width: 72, height: Self.pillHeight) }
+
+    /// The island at a chosen size. The top edge and the centre never depend on
+    /// the size, so growing never appears to move it.
     ///
-    /// The rect deliberately contains the housing's cutout. Nothing drawn inside
-    /// it is visible — it is a hole with no display behind it — but the pixels
-    /// either side of it are, and they are where the menu bar draws. So an island
-    /// that starts at the top edge appears to swallow the housing and read as one
-    /// continuous shape, while one that started at the housing's lower edge can
-    /// only ever look like a separate bar floating underneath it.
-    ///
-    /// The cost is deliberate: while the island is wider than the housing it
-    /// covers a strip of menu bar either side, and anything under that strip
-    /// cannot be clicked.
-    ///
-    /// A screen with no housing has nothing to swallow, so there the island hangs
-    /// from the bottom of the menu bar and `drop` is its whole height.
-    ///
-    /// Growing only ever moves the two side edges outwards: the centre comes from
-    /// the housing, so a wider island never appears to slide sideways.
-    public func islandFrame(width: CGFloat, drop: CGFloat) -> CGRect {
+    /// With a camera housing, the height counts from the housing's lower edge but
+    /// the rect starts at the top of the screen. Nothing drawn behind the housing
+    /// is visible, but the pixels either side of it are, so the island appears to
+    /// swallow the housing instead of hanging underneath it.
+    public func islandFrame(width: CGFloat, height: CGFloat) -> CGRect {
         guard let notch = notchFrame else {
-            return CGRect(
-                x: frame.midX - width / 2,
-                y: visibleFrame.maxY - drop,
-                width: width,
-                height: drop
-            )
+            return CGRect(x: frame.midX - width / 2, y: frame.maxY - Self.pillGap - height,
+                          width: width, height: height)
         }
-
-        return CGRect(
-            x: notch.midX - width / 2,
-            y: notch.minY - drop,
-            width: width,
-            height: notch.height + drop
-        )
+        // The housing is not quite centred on the screen, so its own centre counts.
+        return CGRect(x: notch.midX - width / 2, y: notch.minY - height,
+                      width: width, height: notch.height + height)
     }
 }
