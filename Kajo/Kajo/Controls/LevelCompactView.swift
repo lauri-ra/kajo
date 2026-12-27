@@ -18,9 +18,10 @@ struct LevelDisplay: Equatable {
         return copy
     }
 
-    /// The waves of the speaker fill in with the level. Silence gets its own symbol.
-    static func volume(_ level: Double, limit: LevelLimit? = nil) -> Self {
-        Self(symbolName: level == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill", level: level,
+    /// The waves of the speaker fill in with the level. Headphones and the like show
+    /// their own symbol instead. Silence looks the same on all of them.
+    static func volume(_ level: Double, device: String? = nil, limit: LevelLimit? = nil) -> Self {
+        Self(symbolName: level == 0 ? "speaker.slash.fill" : device ?? "speaker.wave.3.fill", level: level,
              label: level == 0 ? "Muted" : "Volume \(percent(level))", limit: limit)
     }
 

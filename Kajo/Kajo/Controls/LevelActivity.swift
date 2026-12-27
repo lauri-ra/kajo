@@ -52,7 +52,7 @@ final class LevelActivity: IslandActivity {
                       sources: [ControlKeyTap(keys: [.volumeUp, .volumeDown, .mute])], idle: .volume(0)) { key, isFine in
             guard let device = OutputDevice.current, let old = device.volume,
                   let next = old.pressing(key, isFine: isFine), device.apply(next, from: old) else { return nil }
-            return .volume(next.audible, limit: LevelLimit(pressing: key, at: old.audible))
+            return .volume(next.audible, device: device.symbolName, limit: LevelLimit(pressing: key, at: old.audible))
         }
     }
 

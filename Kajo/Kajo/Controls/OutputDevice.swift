@@ -1,6 +1,7 @@
 import AudioToolbox
 import CoreAudio
 import KajoControls
+import KajoHeadphones
 
 /// The speakers or headphones sound plays through right now.
 struct OutputDevice {
@@ -8,14 +9,18 @@ struct OutputDevice {
 
     /// Looked up for every key press, since it changes with each headset connected.
     static var current: OutputDevice? {
-        var id = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout.size(ofValue: id))
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id) == noErr,
+        guard let id = AudioObjectID.audioSystem.number(.audio(kAudioHardwarePropertyDefaultOutputDevice)),
               id != kAudioObjectUnknown else { return nil }
         return OutputDevice(id: id)
+    }
+
+    /// Nil for ordinary speakers, such as the Mac's own.
+    var symbolName: String? {
+        if id.playsThroughHeadphones {
+            return Headphones(audioID: "", name: "", audioModel: id.text(.audio(kAudioDevicePropertyModelUID)) ?? "").symbolName
+        }
+        if id.isBluetooth { return "hifispeaker.fill" }
+        return id.number(.audio(kAudioDevicePropertyTransportType)) == kAudioDeviceTransportTypeAirPlay ? "airplayaudio" : nil
     }
 
     /// Nil when the device has no volume of its own, as with many HDMI displays.
@@ -38,8 +43,7 @@ struct OutputDevice {
     private static let mute = property(kAudioDevicePropertyMute)
 
     private static func property(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput,
-                                   mElement: kAudioObjectPropertyElementMain)
+        .audio(selector, kAudioDevicePropertyScopeOutput)
     }
 
     private func canSet(_ property: AudioObjectPropertyAddress) -> Bool {
