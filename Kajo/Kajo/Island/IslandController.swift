@@ -36,6 +36,11 @@ final class IslandController {
     private var isSwitching = false
     private var drawnRevision = -1
 
+    /// Two activities side by side while a swipe moves between them, and shortly after.
+    private var swipedPages: PageSwipe?
+    private var isFollowingFingers = false
+    private var pageRemoval: Task<Void, Never>?
+
     init(displays: DisplaySelection, activities: [any IslandActivity], preferences: ActivityPreferences) {
         self.displays = displays
         self.activities = activities
@@ -58,10 +63,7 @@ final class IslandController {
         swipe = SwipeMonitor(isActive: { [weak self] event in
             guard let self else { return false }
             return presentation.phase == .expanded && event.window === panel && hover?.isPointerInside == true
-        }, onSwipe: { [weak self] direction in
-            guard let self, let target = presentation.switchTarget(direction) else { return }
-            change { $0.expand(target, now: $1) }
-        })
+        }, onMove: { [weak self] in self?.follow(&$0) }, onEnd: { [weak self] in self?.endSwipe($0) })
     }
 
     func start() {
@@ -125,7 +127,8 @@ final class IslandController {
     private func apply(from before: IslandPresentation, now: Date) {
         let old = before.expansion?.activity, new = presentation.expansion?.activity
         if old != new {
-            isSwitching = old != nil && new != nil
+            // Sliding pages need no fade as well.
+            isSwitching = old != nil && new != nil && swipedPages == nil
             if let old { activity(old)?.expandedViewDidChange(isOpen: false, now: now) }
             if let new { activity(new)?.expandedViewDidChange(isOpen: true, now: now) }
         }
@@ -175,6 +178,51 @@ final class IslandController {
     }
 }
 
+// MARK: - Swiping
+
+private extension IslandController {
+    func follow(_ gate: inout SwipeGate) {
+        guard presentation.phase == .expanded, let from = presentation.expansion?.activity else { return }
+        let size = presentation.expandedSize(of: from) ?? presentation.expansion?.content.size ?? .zero
+        let to = presentation.switchTarget(gate.direction).flatMap { id in
+            presentation.expandedSize(of: id).map { (id: id, size: $0) }
+        }
+        let pages = PageSwipe(from: from, size: size, to: to, direction: gate.direction, travel: gate.travel)
+        if to != nil, gate.passesPoint(over: pages.distance) {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        pageRemoval?.cancel()
+        swipedPages = pages
+        isFollowingFingers = true
+        draw(now: .now)
+    }
+
+    func endSwipe(_ switches: (CGFloat) -> Bool) {
+        guard let pages = swipedPages, isFollowingFingers else { return }
+        isFollowingFingers = false
+        let isSwitching = pages.to != nil && switches(pages.distance)
+        if presentation.motion.isReduced { swipedPages = nil } else { swipedPages = pages.finished(switching: isSwitching) }
+        if isSwitching, let to = pages.to { change { $0.expand(to, now: $1) } } else { draw(now: .now) }
+        // Once they have stopped, the page out of sight can go.
+        pageRemoval = Task { [weak self] in
+            try? await Task.sleep(for: IslandChrome.settling)
+            guard !Task.isCancelled, let self else { return }
+            swipedPages = nil
+            draw(now: .now)
+        }
+    }
+
+    /// Something else can close the island or open another activity in the middle of a swipe.
+    func dropOutdatedPages() {
+        guard let pages = swipedPages else { return }
+        let open = presentation.expansion?.activity
+        if open == nil || (open != pages.from && open != pages.to) {
+            swipedPages = nil
+            isFollowingFingers = false
+        }
+    }
+}
+
 // MARK: - Drawing
 
 private extension IslandController {
@@ -185,6 +233,9 @@ private extension IslandController {
 
     func draw(now: Date) {
         drawnRevision = revision
+        dropOutdatedPages()
+        // With Reduce Motion nothing slides, and letting go fades as the buttons do.
+        let pages = presentation.motion.isReduced ? nil : swipedPages
         guard let metrics else {
             panel?.orderOut(nil)
             container.interactiveRects = []
@@ -204,7 +255,7 @@ private extension IslandController {
             elapsed: now.timeIntervalSince(presentation.phaseStartedAt ?? now),
             motion: presentation.motion,
             compact: presentation.content?.layout,
-            expandedSize: presentation.expansion?.content.size ?? .zero,
+            expandedSize: pages?.size ?? presentation.expansion?.content.size ?? .zero,
             showsSwitcher: lastSwitcher.isShown,
             maxExpandedWidth: activities.map(\.expandedWidth).max() ?? 0,
             hasBubble: presentation.bubble != nil
@@ -226,6 +277,9 @@ private extension IslandController {
             expanded: expandedSlot,
             isSwitching: isSwitching,
             switcher: lastSwitcher,
+            pages: pages,
+            secondPage: secondPage(of: pages),
+            isFollowingFingers: isFollowingFingers && pages != nil,
             bubble: bubbleSlot,
             isBubbleShown: presentation.bubble != nil,
             isBubbleHovered: isBubbleHovered
@@ -282,8 +336,18 @@ private extension IslandController {
     /// Before anything opens, holds what hovering would open, so its rows are
     /// laid out before the shape grows around them.
     var expandedSlot: IslandSlot {
-        guard let id = presentation.expansion?.activity ?? lastExpanded ?? presentation.hoverTarget,
-              let activity = activity(id) else { return IslandSlot() }
+        expandedSlot(presentation.expansion?.activity ?? lastExpanded ?? presentation.hoverTarget)
+    }
+
+    /// The page of a swipe that is not the open one: the one coming in, and after the
+    /// switch the one that left.
+    func secondPage(of pages: PageSwipe?) -> IslandSlot? {
+        guard let pages, let to = pages.to else { return nil }
+        return expandedSlot(presentation.expansion?.activity == to ? pages.from : to)
+    }
+
+    func expandedSlot(_ id: ActivityID?) -> IslandSlot {
+        guard let id, let activity = activity(id) else { return IslandSlot() }
         return IslandSlot(activity: id, revision: activity.revision, width: activity.expandedWidth,
                           view: activity.expandedView())
     }

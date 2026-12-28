@@ -9,6 +9,11 @@ enum IslandChrome {
     static let durationScale = IslandMotion.durationScale
 
     static let motion: Animation = .spring(response: 0.34 * durationScale, dampingFraction: 0.82)
+    /// Close enough behind the fingers to feel attached, but without passing on their jitter.
+    static let following: Animation = .interactiveSpring(response: 0.08, dampingFraction: 1)
+
+    /// How long until `motion` has visibly stopped.
+    static let settling: Duration = .milliseconds(700)
     static let travel: Animation = .easeInOut(duration: 0.18 * durationScale)
     static let surfaceFade: Animation = .easeInOut(duration: 0.1 * durationScale)
     static let reducedMotionFade: Animation = .easeInOut(duration: 0.16)

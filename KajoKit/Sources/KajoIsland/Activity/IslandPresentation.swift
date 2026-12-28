@@ -229,6 +229,9 @@ extension IslandPresentation {
         return ids.sorted(by: inUserOrder)
     }
 
+    /// The size an activity opens to, or nil if it cannot.
+    public func expandedSize(of id: ActivityID) -> CGSize? { canExpand(id) ? expandable[id]?.size : nil }
+
     /// What a swipe leads to. The ends do not wrap around, so repeating a swipe
     /// always ends up in the same place.
     public func switchTarget(_ direction: SwipeGate.Direction) -> ActivityID? {

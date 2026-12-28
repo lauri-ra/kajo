@@ -18,6 +18,11 @@ struct IslandView: View, Equatable {
     var isSwitching = false
     var switcher = IslandSwitcher()
 
+    /// Set while a swipe moves between `expanded` and `secondPage`.
+    var pages: PageSwipe?
+    var secondPage: IslandSlot?
+    var isFollowingFingers = false
+
     /// The second activity. Like `compact`, it stays after it hides so that it can fade out.
     var bubble = IslandSlot()
     var isBubbleShown = false
@@ -52,7 +57,7 @@ struct IslandView: View, Equatable {
             NotchedSurface(bodyWidth: size.width, bodyHeight: size.height, shift: layout.bodyShift,
                            topInset: layout.topInset, housingWidth: layout.housingWidth,
                            content: content(layout), switcher: switcherContent(layout))
-                .animation(reduceMotion ? nil : IslandChrome.motion, value: [size.width, size.height, layout.bodyShift])
+                .animation(surfaceMotion, value: [size.width, size.height, layout.bodyShift])
         } else {
             // The radius is limited to half the height, so a low pill has round
             // ends and becomes a card as it grows.
@@ -63,7 +68,7 @@ struct IslandView: View, Equatable {
                 .overlay(alignment: .bottom) { switcherContent(layout) }
                 .clipShape(shape)
                 .frame(width: size.width, height: size.height)
-                .animation(reduceMotion ? nil : IslandChrome.motion, value: size)
+                .animation(surfaceMotion, value: size)
                 .offset(x: layout.bodyShift)
                 .animation(reduceMotion ? nil : IslandChrome.motion, value: layout.bodyShift)
         }
@@ -126,14 +131,18 @@ struct IslandView: View, Equatable {
 
     private func expandedContent(_ layout: IslandLayout) -> some View {
         ZStack(alignment: .top) {
-            ScrollView {
-                expanded.view
-                    .frame(width: expanded.width)
+            ForEach([expanded] + (secondPage.map { [$0] } ?? []), id: \.activity) { slot in
+                ScrollView {
+                    slot.view
+                        .frame(width: slot.width)
+                }
+                .scrollIndicators(.hidden)
+                .frame(width: slot.width)
+                .modifier(PageSlide(x: slideOffset(of: slot)))
+                .animation(surfaceMotion, value: slideOffset(of: slot))
+                // A page that slides in is already sharp.
+                .transition(pages == nil ? AnyTransition(BlurFade(radius: blurRadius)) : .identity)
             }
-            .scrollIndicators(.hidden)
-            .frame(width: expanded.width)
-            .id(expanded.activity)
-            .transition(BlurFade(radius: blurRadius))
         }
         // Opening one activity after another was open must not show the old one.
         .animation(isSwitching ? contentFade : nil, value: expanded.activity)
@@ -152,6 +161,16 @@ struct IslandView: View, Equatable {
         .geometryGroup()
         .modifier(ContentVisibility(isShown: isExpanded, layout: layout, fade: contentFade,
                                     blurRadius: blurRadius))
+    }
+
+    private func slideOffset(of slot: IslandSlot) -> CGFloat {
+        guard let pages else { return 0 }
+        return slot.activity == pages.from ? pages.fromOffset : slot.activity == pages.to ? pages.toOffset : 0
+    }
+
+    private var surfaceMotion: Animation? {
+        if isFollowingFingers { return IslandChrome.following }
+        return reduceMotion ? nil : IslandChrome.motion
     }
 
     private var blurRadius: CGFloat { reduceMotion ? 0 : IslandChrome.blurRadius }
@@ -178,6 +197,17 @@ struct YieldsToBubble: ViewModifier {
             .opacity(hasBubble ? 0 : 1)
             .animation(reduceMotion ? IslandChrome.reducedMotionFade : IslandChrome.fade, value: hasBubble)
     }
+}
+
+/// Moves a page without laying it out again.
+private struct PageSlide: GeometryEffect {
+    var x: CGFloat
+    var animatableData: CGFloat {
+        get { x }
+        set { x = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: x, y: 0)) }
 }
 
 /// For content that replaces other content in the same place, as on the iPhone.
